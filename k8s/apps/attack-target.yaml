@@ -1,0 +1,93 @@
+---
+# ==============================================================================
+# Attack-Target: Dedicated target for the B37 attack simulation
+# This deployment runs on vgst-04 (172.17.15.183) and is the specific victim
+# node targeted by the hping3 TCP SYN flood during the demo.
+# NodePort 30080 is the port used by the attack scripts.
+# ==============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: attack-target
+  namespace: default
+  labels:
+    app: attack-target
+    project: b37
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: attack-target
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: attack-target
+        project: b37
+    spec:
+      # Run exclusively on the victim/target node.
+      # This node is the one cordoned during MTD container migration.
+      nodeSelector:
+        kubernetes.io/hostname: vgst-04
+      containers:
+        - name: attack-target
+          image: localhost:32000/b37-workload:v1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: WORKLOAD_TYPE
+              value: "web-app"
+            - name: PORT
+              value: "80"
+            - name: STORAGE_DIR
+              value: "/app-storage"
+          ports:
+            - containerPort: 80
+              name: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "250m"
+              memory: "256Mi"
+          volumeMounts:
+            - mountPath: /app-storage
+              name: attack-target-storage
+      volumes:
+        - name: attack-target-storage
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: attack-target
+  namespace: default
+  labels:
+    app: attack-target
+    project: b37
+spec:
+  type: NodePort
+  selector:
+    app: attack-target
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      # NodePort 30080: the port targeted by hping3 during attack simulation.
+      nodePort: 30080

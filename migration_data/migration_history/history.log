@@ -1,0 +1,6 @@
+[2026-11-14 14:19:15] START: Migration MIG_1794646155 from vgst-04 to master.
+[2026-11-14 14:20:14] DECISION: Operator confirmed containers stay on master (172.17.30.4).
+[2026-11-16 11:13:15] START: Initiating rollback of application workloads to vgst-04.
+[2026-11-16 11:15:38] COMPLETE: Workloads successfully rolled back and verified Running on vgst-04.
+[2026-11-16 11:16:26] START: Initiating rollback of application workloads to vgst-04.
+[2026-11-16 11:18:47] COMPLETE: Workloads successfully rolled back and verified Running on vgst-04.

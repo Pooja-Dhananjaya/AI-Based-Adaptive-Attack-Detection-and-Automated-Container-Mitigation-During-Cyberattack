@@ -1,0 +1,159 @@
+[2026-11-26 13:29:10] [✓] Offline reference model loaded from /home/team36/MTG/ml/data/outputs/kmeans_model.joblib
+[2026-11-26 13:29:10] [*] Prometheus endpoint: http://10.1.160.118:9090
+[2026-11-26 13:29:11] [*] Active target pod: attack-target-86876d6d78-r4fl7 on node: vgst-04 (172.17.15.183)
+[2026-11-26 13:29:11] [*] Collecting 12 baseline samples (48s normal traffic)...
+[2026-11-26 13:29:59] [✓] Normal baseline established. K-Means Attack Cluster Index: 1
+[2026-11-26 13:29:59] [*] Warm-start reference — Offline model: attack_cluster=0, silhouette=0.9856, features=['Info_3', 'Info_5']
+[2026-11-26 13:29:59]     Offline centroids (PCAP feature space): C0=['64830.15', '0.00'], C1=['475.48', '63737.65']
+[2026-11-26 13:29:59] [✓] Cluster consistency validated: live attack cluster (C1) correctly identified as the high-traffic cluster.
+[2026-11-26 13:30:27] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:30:27] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:30:27] Attack ID   : ATTACK_1795680027
+[2026-11-26 13:30:27] Metrics     : Net=2216.0 KB/s, Packets=37440/s, Z-Score=4.30σ
+[2026-11-26 13:30:27] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680027_20261126_133027.json
+[2026-11-26 13:30:27] [*] Notifying Jenkins Pipeline at http://172.17.30.4:32100...
+[2026-11-26 13:30:27] [*] Contacting Jenkins controller at http://172.17.30.4:32100...
+[2026-11-26 13:30:27] [✓] Jenkins Migration Job queued successfully! (Build URL: http://172.17.30.4:32100/job/container-migration/)
+[2026-11-26 13:30:27] [*] Entering cooldown period (60s) to allow pod migration to settle.
+
+[2026-11-26 13:30:41] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:30:41] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:30:41] Attack ID   : ATTACK_1795680041
+[2026-11-26 13:30:41] Metrics     : Net=2216.0 KB/s, Packets=37440/s, Z-Score=4.30σ
+[2026-11-26 13:30:41] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680041_20261126_133041.json
+[2026-11-26 13:30:41] [!] Migration in cooldown window (46s remaining). Skipping repeated trigger.
+[2026-11-26 13:30:54] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:30:54] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:30:54] Attack ID   : ATTACK_1795680054
+[2026-11-26 13:30:54] Metrics     : Net=2460.2 KB/s, Packets=41596/s, Z-Score=4.83σ
+[2026-11-26 13:30:54] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680054_20261126_133054.json
+[2026-11-26 13:30:54] [!] Migration in cooldown window (33s remaining). Skipping repeated trigger.
+[2026-11-26 13:31:08] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:31:08] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:31:08] Attack ID   : ATTACK_1795680068
+[2026-11-26 13:31:08] Metrics     : Net=2460.2 KB/s, Packets=41596/s, Z-Score=4.83σ
+[2026-11-26 13:31:08] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680068_20261126_133108.json
+[2026-11-26 13:31:08] [!] Migration in cooldown window (19s remaining). Skipping repeated trigger.
+[2026-11-26 13:31:22] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:31:22] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:31:22] Attack ID   : ATTACK_1795680082
+[2026-11-26 13:31:22] Metrics     : Net=2773.7 KB/s, Packets=46868/s, Z-Score=5.51σ
+[2026-11-26 13:31:22] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680082_20261126_133122.json
+[2026-11-26 13:31:22] [!] Migration in cooldown window (5s remaining). Skipping repeated trigger.
+[2026-11-26 13:31:35] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:31:35] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:31:35] Attack ID   : ATTACK_1795680095
+[2026-11-26 13:31:35] Metrics     : Net=2773.7 KB/s, Packets=46868/s, Z-Score=5.51σ
+[2026-11-26 13:31:35] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680095_20261126_133135.json
+[2026-11-26 13:31:35] [*] Notifying Jenkins Pipeline at http://172.17.30.4:32100...
+[2026-11-26 13:31:35] [*] Contacting Jenkins controller at http://172.17.30.4:32100...
+[2026-11-26 13:31:35] [✓] Jenkins Migration Job queued successfully! (Build URL: http://172.17.30.4:32100/job/container-migration/)
+[2026-11-26 13:31:35] [*] Entering cooldown period (60s) to allow pod migration to settle.
+
+[2026-11-26 13:31:49] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:31:49] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:31:49] Attack ID   : ATTACK_1795680109
+[2026-11-26 13:31:49] Metrics     : Net=1830.8 KB/s, Packets=30755/s, Z-Score=3.45σ
+[2026-11-26 13:31:49] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680109_20261126_133149.json
+[2026-11-26 13:31:49] [!] Migration in cooldown window (46s remaining). Skipping repeated trigger.
+[2026-11-26 13:32:02] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:32:02] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:32:02] Attack ID   : ATTACK_1795680122
+[2026-11-26 13:32:02] Metrics     : Net=1830.8 KB/s, Packets=30755/s, Z-Score=3.45σ
+[2026-11-26 13:32:02] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680122_20261126_133202.json
+[2026-11-26 13:32:02] [!] Migration in cooldown window (33s remaining). Skipping repeated trigger.
+[2026-11-26 13:32:16] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:32:16] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:32:16] Attack ID   : ATTACK_1795680136
+[2026-11-26 13:32:16] Metrics     : Net=1830.8 KB/s, Packets=30755/s, Z-Score=3.45σ
+[2026-11-26 13:32:16] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680136_20261126_133216.json
+[2026-11-26 13:32:16] [!] Migration in cooldown window (19s remaining). Skipping repeated trigger.
+[2026-11-26 13:32:30] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:32:30] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:32:30] Attack ID   : ATTACK_1795680150
+[2026-11-26 13:32:30] Metrics     : Net=1590.7 KB/s, Packets=26606/s, Z-Score=2.92σ
+[2026-11-26 13:32:30] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680150_20261126_133230.json
+[2026-11-26 13:32:30] [!] Migration in cooldown window (6s remaining). Skipping repeated trigger.
+[2026-11-26 13:32:43] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:32:43] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:32:43] Attack ID   : ATTACK_1795680163
+[2026-11-26 13:32:43] Metrics     : Net=1590.7 KB/s, Packets=26606/s, Z-Score=2.92σ
+[2026-11-26 13:32:43] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680163_20261126_133243.json
+[2026-11-26 13:32:43] [*] Notifying Jenkins Pipeline at http://172.17.30.4:32100...
+[2026-11-26 13:32:43] [*] Contacting Jenkins controller at http://172.17.30.4:32100...
+[2026-11-26 13:32:43] [✓] Jenkins Migration Job queued successfully! (Build URL: http://172.17.30.4:32100/job/container-migration/)
+[2026-11-26 13:32:43] [*] Entering cooldown period (60s) to allow pod migration to settle.
+
+[2026-11-26 13:43:05] [✓] Offline reference model loaded from /home/team36/MTG/ml/data/outputs/kmeans_model.joblib
+[2026-11-26 13:43:05] [*] Prometheus endpoint: http://10.1.160.118:9090
+[2026-11-26 13:43:06] [*] Active target pod: attack-target-86876d6d78-r4fl7 on node: vgst-04 (172.17.15.183)
+[2026-11-26 13:43:06] [*] Collecting 12 baseline samples (48s normal traffic)...
+[2026-11-26 13:43:54] [✓] Normal baseline established. K-Means Attack Cluster Index: 0
+[2026-11-26 13:43:54] [*] Warm-start reference — Offline model: attack_cluster=0, silhouette=0.9856, features=['Info_3', 'Info_5']
+[2026-11-26 13:43:54]     Offline centroids (PCAP feature space): C0=['64830.15', '0.00'], C1=['475.48', '63737.65']
+[2026-11-26 13:43:54] [✓] Cluster consistency validated: live attack cluster (C0) correctly identified as the high-traffic cluster.
+[2026-11-26 13:45:28] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-26 13:45:28] Target Pod  : attack-target-86876d6d78-r4fl7 on vgst-04 (172.17.15.183)
+[2026-11-26 13:45:28] Attack ID   : ATTACK_1795680928
+[2026-11-26 13:45:28] Metrics     : Net=1172.7 KB/s, Packets=19467/s, Z-Score=5229.75σ
+[2026-11-26 13:45:28] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795680928_20261126_134528.json
+[2026-11-26 13:45:28] [*] Triggering direct migration via migrate_pod.sh ...
+[2026-11-26 13:46:09] [✓] Migration script completed successfully — pod moved to master.
+[2026-11-26 13:46:09] [*] Entering cooldown period (60s) to allow pod migration to settle.
+
+[2026-11-26 13:46:13] [*] Pod 'attack-target-549b759775-hlvt8' already on safe node (master). Migration complete — detection paused.
+[2026-11-26 13:46:13] [*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.
+[2026-11-26 13:46:34] [*] Pod 'attack-target-549b759775-hlvt8' already on safe node (master). Migration complete — detection paused.
+[2026-11-26 13:46:34] [*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.
+[2026-11-26 13:46:54] [*] Pod 'attack-target-596db459df-n6qmb' already on safe node (master). Migration complete — detection paused.
+[2026-11-26 13:46:54] [*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.
+[2026-11-26 13:47:14] [*] Pod 'attack-target-596db459df-n6qmb' already on safe node (master). Migration complete — detection paused.
+[2026-11-26 13:47:14] [*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.
+[2026-11-26 13:47:34] [*] Pod 'attack-target-596db459df-n6qmb' already on safe node (master). Migration complete — detection paused.
+[2026-11-26 13:47:34] [*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.
+[2026-11-26 13:47:55] [*] Pod 'attack-target-596db459df-n6qmb' already on safe node (master). Migration complete — detection paused.
+[2026-11-26 13:47:55] [*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.
+[2026-11-26 13:48:15] [*] Pod 'attack-target-596db459df-n6qmb' already on safe node (master). Migration complete — detection paused.
+[2026-11-26 13:48:15] [*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.
+[2026-11-26 13:48:35] [*] Pod 'attack-target-596db459df-n6qmb' already on safe node (master). Migration complete — detection paused.
+[2026-11-26 13:48:35] [*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.
+[2026-11-26 13:48:55] [*] Pod 'attack-target-596db459df-n6qmb' already on safe node (master). Migration complete — detection paused.
+[2026-11-26 13:48:55] [*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.
+[2026-11-26 13:49:16] [*] Pod 'attack-target-596db459df-n6qmb' already on safe node (master). Migration complete — detection paused.
+[2026-11-26 13:49:16] [*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.

@@ -1,0 +1,27 @@
+{
+  "dataset_rows": 494,
+  "features": [
+    "Info_3",
+    "Info_5"
+  ],
+  "kmeans": {
+    "n_clusters": 2,
+    "silhouette_score": 0.9999,
+    "cluster_distribution": {
+      "0": 294,
+      "1": 200
+    }
+  },
+  "dbscan": {
+    "eps": 0.5,
+    "min_samples": 5,
+    "silhouette_score": 0.9999,
+    "cluster_distribution": {
+      "1": 294,
+      "0": 200
+    }
+  },
+  "visualizations": {
+    "comparison_plot": "ml/data/outputs/clustering_comparison.png"
+  }
+}
