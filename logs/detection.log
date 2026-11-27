@@ -1,0 +1,97 @@
+[2026-11-27 12:48:24] [*] Session K-Means model fitted on 12 baseline samples.
+[2026-11-27 12:48:24]     Attack cluster index: C1
+[2026-11-27 12:48:24]     Baseline Mean: Net=0.13 KB/s, Pkts=1.4/s, CPU=0.00001
+[2026-11-27 12:48:24] [*] Warm-start reference — Offline model: attack_cluster=0, silhouette=0.9856, features=['Info_3', 'Info_5']
+[2026-11-27 12:48:24]     Offline centroids (PCAP feature space): C0=['64830.15', '0.00'], C1=['475.48', '63737.65']
+[2026-11-27 12:48:24] [✓] Cluster consistency validated: live attack cluster (C1) correctly identified as the high-traffic cluster.
+[2026-11-27 12:49:02] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-27 12:49:02] Target Pod  : attack-target-7776cbd8-7gt67 on vgst-04 (172.17.15.183)
+[2026-11-27 12:49:02] Attack ID   : ATTACK_1795763942
+[2026-11-27 12:49:02] Metrics     : Net=0.2 KB/s, Packets=2/s, Z-Score=3.11σ
+[2026-11-27 12:49:02] [STATE] → ATTACK_DETECTED
+[2026-11-27 12:49:02] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795763942_20261127_124902.json
+[2026-11-27 12:49:03] [*] Triggering migration via migrate_pod.sh ...
+[2026-11-27 12:49:03] [STATE] → MIGRATING
+[2026-11-27 12:49:14] [STATE] → VERIFYING_DESTINATION
+[2026-11-27 12:49:14] [*] Verifying destination pod on nmit-03-b650m-k (timeout: 120s)...
+[2026-11-27 12:49:14] [✓] Destination verified: pod=attack-target-7d4b9bb595-f89z8 on nmit-03-b650m-k | HTTP 200 in 1ms
+[2026-11-27 12:49:14] [STATE] → MIGRATED
+[2026-11-27 12:49:14] [✓] Migration verified — pod is healthy on nmit-03-b650m-k.
+[2026-11-27 12:49:14] [STATE] → SAFE_NODE_MONITORING
+[2026-11-27 12:49:14] 
+[*] Entering SAFE NODE MONITORING mode — target: nmit-03-b650m-k (172.17.24.153)
+[2026-11-27 12:49:14] 
+[*] Pod detected back on vgst-04 — rollback occurred.
+[2026-11-27 12:49:14] [STATE] → VERIFYING_ROLLBACK
+[2026-11-27 12:49:14] [*] Verifying rollback — waiting for pod to be Ready on victim node...
+[2026-11-27 12:49:14] [✓] Rollback verified: pod=attack-target-7776cbd8-7gt67 on vgst-04 | HTTP 200
+[2026-11-27 12:49:14] [STATE] → NORMAL
+[2026-11-27 12:49:14] [*] Resuming K-Means detection after rollback...
+[2026-11-27 12:49:15] [*] Active target pod: attack-target-7776cbd8-7gt67 on node: vgst-04 (172.17.15.183)
+[2026-11-27 12:49:15] [STATE] → NORMAL
+[2026-11-27 12:49:15] [*] Collecting 12 baseline samples (48s normal traffic)...
+[2026-11-27 12:49:44] 
+[*] K-Means detector stopped by user.
+[2026-11-27 12:50:33] [✓] Offline reference model loaded from /home/team36/MTG/ml/data/outputs/kmeans_model.joblib
+[2026-11-27 12:50:34] [*] Prometheus endpoint: http://10.1.160.118:9090
+[2026-11-27 12:50:34] [*] Active target pod: attack-target-7568c478b-cqjgl on node: vgst-04 (172.17.15.183)
+[2026-11-27 12:50:34] [STATE] → NORMAL
+[2026-11-27 12:50:34] [*] Collecting 12 baseline samples (48s normal traffic)...
+[2026-11-27 12:51:22] [*] Session K-Means model fitted on 12 baseline samples.
+[2026-11-27 12:51:22]     Attack cluster index: C1
+[2026-11-27 12:51:22]     Baseline Mean: Net=0.08 KB/s, Pkts=0.8/s, CPU=0.00002
+[2026-11-27 12:51:22] [*] Warm-start reference — Offline model: attack_cluster=0, silhouette=0.9856, features=['Info_3', 'Info_5']
+[2026-11-27 12:51:22]     Offline centroids (PCAP feature space): C0=['64830.15', '0.00'], C1=['475.48', '63737.65']
+[2026-11-27 12:51:22] [✓] Cluster consistency validated: live attack cluster (C1) correctly identified as the high-traffic cluster.
+[2026-11-27 12:51:39] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-27 12:51:39] Target Pod  : attack-target-7568c478b-cqjgl on vgst-04 (172.17.15.183)
+[2026-11-27 12:51:39] Attack ID   : ATTACK_1795764099
+[2026-11-27 12:51:39] Metrics     : Net=0.1 KB/s, Packets=1/s, Z-Score=3.36σ
+[2026-11-27 12:51:39] [STATE] → ATTACK_DETECTED
+[2026-11-27 12:51:39] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795764099_20261127_125139.json
+[2026-11-27 12:51:40] [*] Triggering migration via migrate_pod.sh ...
+[2026-11-27 12:51:40] [STATE] → MIGRATING
+[2026-11-27 12:51:51] [STATE] → VERIFYING_DESTINATION
+[2026-11-27 12:51:51] [*] Verifying destination pod on nmit-03-b650m-k (timeout: 120s)...
+[2026-11-27 12:51:51] [✓] Destination verified: pod=attack-target-74f4d5bd-9xdw8 on nmit-03-b650m-k | HTTP 200 in 1ms
+[2026-11-27 12:51:51] [STATE] → MIGRATED
+[2026-11-27 12:51:51] [✓] Migration verified — pod is healthy on nmit-03-b650m-k.
+[2026-11-27 12:51:51] [STATE] → SAFE_NODE_MONITORING
+[2026-11-27 12:51:51] 
+[*] Entering SAFE NODE MONITORING mode — target: nmit-03-b650m-k (172.17.24.153)
+[2026-11-27 12:51:57] [metrics] safe-node | CPU: 0.00001 | MEM: 0.0 MB | HTTP: 200
+[2026-11-27 12:52:02] [metrics] safe-node | CPU: 0.00001 | MEM: 0.0 MB | HTTP: 200
+[2026-11-27 12:52:07] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 12:52:12] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 12:52:18] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 12:52:23] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 12:52:28] [metrics] safe-node | CPU: 0.00001 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 12:52:34] [metrics] safe-node | CPU: 0.00001 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 12:52:39] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 12:52:44] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 12:52:49] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 12:52:55] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 12:53:00] [metrics] safe-node | CPU: 0.00001 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 12:53:05] [metrics] safe-node | CPU: 0.00001 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 12:53:10] [metrics] safe-node | CPU: 0.00001 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 12:53:16] [metrics] safe-node | CPU: 0.00001 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 12:53:21] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 12:53:26] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 12:53:31] 
+[*] Pod detected back on vgst-04 — rollback occurred.
+[2026-11-27 12:53:31] [STATE] → VERIFYING_ROLLBACK
+[2026-11-27 12:53:31] [*] Verifying rollback — waiting for pod to be Ready on victim node...
+[2026-11-27 12:53:32] [✓] Rollback verified: pod=attack-target-86f5db6764-8hp8m on vgst-04 | HTTP 200
+[2026-11-27 12:53:32] [STATE] → NORMAL
+[2026-11-27 12:53:32] [*] Resuming K-Means detection after rollback...
+[2026-11-27 12:53:32] [*] Active target pod: attack-target-86f5db6764-8hp8m on node: vgst-04 (172.17.15.183)
+[2026-11-27 12:53:32] [STATE] → NORMAL
+[2026-11-27 12:53:32] [*] Collecting 12 baseline samples (48s normal traffic)...
+[2026-11-27 12:53:49] 
+[*] K-Means detector stopped by user.

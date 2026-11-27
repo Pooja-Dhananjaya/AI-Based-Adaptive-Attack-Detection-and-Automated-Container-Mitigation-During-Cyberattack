@@ -1,0 +1,16 @@
+{
+  "app": "web-app",
+  "requests_total": 78,
+  "items": [
+    "System Initialized",
+    "Continuous Workload Active",
+    "Auto-generated transaction #10 (Node: attack-target-776df5cdbc-9fml2)",
+    "Auto-generated transaction #20 (Node: attack-target-776df5cdbc-9fml2)",
+    "Auto-generated transaction #30 (Node: attack-target-776df5cdbc-9fml2)",
+    "Auto-generated transaction #40 (Node: attack-target-776df5cdbc-9fml2)"
+  ],
+  "created_at": "2026-11-27T07:15:14.920268",
+  "last_checkpoint": "2026-11-27T07:16:35.022533",
+  "node": "attack-target-776df5cdbc-9fml2",
+  "migrations_resumed": 0
+}

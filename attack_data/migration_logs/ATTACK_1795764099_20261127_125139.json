@@ -1,0 +1,13 @@
+{
+  "attack_id": "ATTACK_1795764099",
+  "timestamp": "20261127_125139",
+  "attack_type": "TCP_SYN_FLOOD",
+  "victim_node": "vgst-04",
+  "destination_node": "nmit-03-b650m-k",
+  "attacked_pod": "attack-target-7568c478b-cqjgl",
+  "metrics_at_detection": {
+    "net_bytes_per_sec": 134.66142660724245,
+    "net_packets_per_sec": 1.4663437921684308,
+    "cpu_rate": 1.29120655667224e-05
+  }
+}
