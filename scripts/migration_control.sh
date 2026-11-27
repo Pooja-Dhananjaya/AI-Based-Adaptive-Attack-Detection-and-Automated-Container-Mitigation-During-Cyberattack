@@ -190,6 +190,10 @@ rollback_to_victim() {
     echo "[3/6] Taking state checkpoints from running pods on ${MASTER_NODE}..."
     local timestamp_id
     timestamp_id=$(date +"%Y%m%d_%H%M%S")
+    # web_state.json checkpoint for rollback
+    local ROLLBACK_CHECKPOINT_LOCAL="${CHECKPOINT_DIR}/web_state_rollback_${timestamp_id}.json"
+    local ROLLBACK_CHECKPOINT_SAVED=false
+    local ROLLBACK_CHECKPOINT_RESTORED=false
 
     for dep in "${WORKLOADS[@]}"; do
         local running_pod
@@ -203,6 +207,21 @@ rollback_to_victim() {
 
         if [[ -n "${running_pod}" ]]; then
             echo "      Checkpointing ${dep} from pod ${running_pod}..."
+            # Flush app state before copy
+            ${KUBECTL} exec "${running_pod}" -- wget -qO- --post-data="" http://localhost:80/save 2>/dev/null || true
+            # Copy web_state.json specifically for rollback
+            if ${KUBECTL} --request-timeout=10s cp -n "${NAMESPACE}" \
+                    "${running_pod}:/app-storage/web_state.json" "${ROLLBACK_CHECKPOINT_LOCAL}" 2>/dev/null; then
+                if python3 -c "import json; json.load(open('${ROLLBACK_CHECKPOINT_LOCAL}'))" 2>/dev/null; then
+                    ROLLBACK_CHECKPOINT_SAVED=true
+                    echo "      ✓ web_state.json saved to ${ROLLBACK_CHECKPOINT_LOCAL}"
+                else
+                    echo "      [!] web_state.json copy: file is not valid JSON"
+                fi
+            else
+                echo "      [!] kubectl cp of web_state.json failed — rollback will start from scratch"
+            fi
+            # Also preserve full /app-storage directory as before
             local cp_file="${CHECKPOINT_DIR}/${dep}_rollback_${timestamp_id}.json"
             ${KUBECTL} --request-timeout=3s cp -n "${NAMESPACE}" "${running_pod}:/app-storage" "${cp_file}" 2>/dev/null || true
             cp -r "${cp_file}" "${TRANSFERRED_DIR}/" 2>/dev/null || true
@@ -240,9 +259,9 @@ rollback_to_victim() {
     done
     echo "      ✓ Rollout complete on ${VICTIM_NODE}."
 
-    # Step 6: Verify application health
-    echo "[6/6] Verifying post-rollback application health..."
-    sleep 3
+    # Step 6: Verify application health and restore checkpoint into new pod
+    echo "[6/6] Verifying post-rollback application health and restoring state..."
+    sleep 4
     local all_healthy=true
     for dep in "${WORKLOADS[@]}"; do
         local new_pod
@@ -251,6 +270,24 @@ rollback_to_victim() {
         local target_node
         target_node=$(${KUBECTL} get pod -n "${NAMESPACE}" "${new_pod}" -o jsonpath='{.spec.nodeName}' 2>/dev/null || echo "unknown")
         echo "      Workload: ${dep} | Pod: ${new_pod} | Node: ${target_node}"
+
+        # Restore web_state.json into the new victim pod
+        if [[ "${ROLLBACK_CHECKPOINT_SAVED}" == "true" && -n "${new_pod}" ]]; then
+            echo "      Restoring web_state.json into ${new_pod}..."
+            if ${KUBECTL} --request-timeout=10s cp -n "${NAMESPACE}" \
+                    "${ROLLBACK_CHECKPOINT_LOCAL}" "${new_pod}:/app-storage/web_state.json" 2>/dev/null; then
+                if ${KUBECTL} exec "${new_pod}" -- test -f /app-storage/web_state.json 2>/dev/null; then
+                    ROLLBACK_CHECKPOINT_RESTORED=true
+                    echo "      ✓ web_state.json restored into ${new_pod}"
+                else
+                    echo "      [!] web_state.json not found in pod after cp — restore failed"
+                fi
+            else
+                echo "      [!] kubectl cp of web_state.json into rollback pod failed"
+            fi
+        else
+            echo "      [!] No rollback checkpoint available — app will start from scratch"
+        fi
     done
 
     # Update state file
@@ -264,7 +301,9 @@ rollback_to_victim() {
   "returned_ip": "172.17.15.183",
   "source_node": "${MASTER_NODE}",
   "workloads_restored": ["attack-target"],
-  "health_verification": "SUCCESS"
+  "health_verification": "SUCCESS",
+  "checkpoint_saved": ${ROLLBACK_CHECKPOINT_SAVED},
+  "checkpoint_restored": ${ROLLBACK_CHECKPOINT_RESTORED}
 }
 EOF
 

@@ -14,5 +14,9 @@
   "active_node": "vgst-04",
   "active_node_ip": "172.17.15.183",
   "monitoring_target": "vgst-04",
-  "rollback_time": "2026-11-27T12:53:32.016514"
+  "rollback_time": "2026-11-27T12:53:32.016514",
+  "checkpoint_saved": true,
+  "checkpoint_items_count": 30,
+  "checkpoint_requests": 1128,
+  "checkpoint_restored": false
 }
