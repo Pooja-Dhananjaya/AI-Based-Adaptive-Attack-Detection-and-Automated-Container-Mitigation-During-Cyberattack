@@ -16,7 +16,17 @@ Workflow:
   4. Classifies normal vs attack behavior dynamically
   5. Implements sliding confirmation window and cooldown mechanism
   6. Preserves attack PCAP and logs event to attack_data/ & logs/
-  7. Dispatches attack event to Jenkins REST API to trigger migration
+  7. Triggers migration via migrate_pod.sh on attack confirmation
+
+Dynamic Monitoring Target Switching (new):
+  ─────────────────────────────────────────
+  After migration the monitoring target automatically follows the application
+  pod to its new node.  Continued attack traffic on the victim node CANNOT
+  trigger a second migration while the app is already on the safe node.
+
+  State machine:
+    NORMAL → ATTACK_DETECTED → MIGRATING → VERIFYING_DESTINATION
+      → MIGRATED → SAFE_NODE_MONITORING → ROLLBACK → VERIFYING_ROLLBACK → NORMAL
 
 ──────────────────────────────────────────────────────────────────────────
 IMPORTANT: FEATURE MISMATCH BETWEEN TRAINING AND LIVE DETECTION
@@ -62,6 +72,7 @@ import socket
 import datetime
 import argparse
 import subprocess
+import threading
 import urllib.request
 import urllib.parse
 import numpy as np
@@ -86,8 +97,13 @@ JENKINS_JOB      = os.getenv("JENKINS_JOB", "container-migration")
 POLL_INTERVAL    = int(os.getenv("POLL_INTERVAL", "4"))
 BASELINE_SAMPLES = int(os.getenv("BASELINE_SAMPLES", "12"))
 ATTACK_THRESHOLD = float(os.getenv("ATTACK_THRESHOLD", "2.5"))  # Z-score multiplier
-CONFIRM_COUNT    = int(os.getenv("CONFIRM_COUNT", "3"))        # Consecutive attack confirmations (3 reduces false positives after migration)
-COOLDOWN_PERIOD  = int(os.getenv("COOLDOWN_PERIOD", "60"))      # Seconds before allowing re-trigger
+CONFIRM_COUNT    = int(os.getenv("CONFIRM_COUNT", "3"))          # Consecutive confirmations
+COOLDOWN_PERIOD  = int(os.getenv("COOLDOWN_PERIOD", "60"))       # Seconds before re-trigger
+
+# ── Safe-node monitoring tuning ───────────────────────────────────────────────
+HEALTH_CHECK_INTERVAL = int(os.getenv("HEALTH_CHECK_INTERVAL", "5"))   # seconds
+HEALTH_CHECK_TIMEOUT  = int(os.getenv("HEALTH_CHECK_TIMEOUT", "5"))    # curl timeout
+VERIFY_TIMEOUT        = int(os.getenv("VERIFY_TIMEOUT", "120"))         # max seconds to wait for dest pod
 
 # Workloads on victim node to monitor and migrate
 PRIMARY_TARGET_LABEL = os.getenv("TARGET_LABEL", "app=attack-target")
@@ -120,9 +136,30 @@ RED    = "\033[31m"
 YELLOW = "\033[33m"
 GREEN  = "\033[32m"
 CYAN   = "\033[36m"
+BLUE   = "\033[34m"
 BOLD   = "\033[1m"
+DIM    = "\033[2m"
 RESET  = "\033[0m"
 
+# ── Application State Machine ──────────────────────────────────────────────────
+# Valid states and allowed transitions
+APP_STATES = [
+    "NORMAL",
+    "ATTACK_DETECTED",
+    "MIGRATING",
+    "VERIFYING_DESTINATION",
+    "MIGRATED",
+    "SAFE_NODE_MONITORING",
+    "ROLLBACK",
+    "VERIFYING_ROLLBACK",
+]
+
+_state_lock = threading.Lock()
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  LOGGING
+# ═══════════════════════════════════════════════════════════════════════════════
 
 def log_event(message: str, to_console: bool = True):
     ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -135,6 +172,62 @@ def log_event(message: str, to_console: bool = True):
     except Exception:
         pass
 
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  STATE FILE (atomic read/write)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def read_state() -> dict:
+    """Read migration state from disk. Returns {} on any error."""
+    with _state_lock:
+        try:
+            with open(STATE_FILE, "r") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+
+
+def write_state(fields: dict):
+    """
+    Atomic state update: merge *fields* into the existing state and write
+    to disk. Uses a temp file + rename for atomicity.
+    """
+    with _state_lock:
+        try:
+            current = {}
+            if os.path.exists(STATE_FILE):
+                with open(STATE_FILE, "r") as f:
+                    current = json.load(f)
+        except Exception:
+            current = {}
+        current.update(fields)
+        current["last_updated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        tmp = STATE_FILE + ".tmp"
+        try:
+            with open(tmp, "w") as f:
+                json.dump(current, f, indent=2)
+            os.replace(tmp, STATE_FILE)
+        except Exception as e:
+            log_event(f"[!] State write failed: {e}", to_console=False)
+
+
+def get_app_state() -> str:
+    """Return the current application state string (defaults to NORMAL)."""
+    return read_state().get("app_state", "NORMAL")
+
+
+def set_app_state(new_state: str, extra: dict = None):
+    """Persist a new application state with an optional extra payload."""
+    fields = {"app_state": new_state, "app_state_time": datetime.datetime.now().isoformat()}
+    if extra:
+        fields.update(extra)
+    write_state(fields)
+    log_event(f"[STATE] → {new_state}", to_console=False)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  KUBERNETES HELPERS
+# ═══════════════════════════════════════════════════════════════════════════════
 
 def kubectl(*args):
     """Execute microk8s kubectl and return trimmed stdout."""
@@ -153,9 +246,19 @@ def get_prometheus_ip():
         return "10.152.183.254"
 
 
-def get_target_pod():
-    """Discover a currently running target pod on victim node."""
+def get_target_pod() -> str:
+    """Discover the currently running attack-target pod (any node)."""
     for label in [PRIMARY_TARGET_LABEL, FALLBACK_LABEL, "project=b37"]:
+        try:
+            pod = kubectl("get", "pod", "-n", NAMESPACE, "-l", label,
+                          "--field-selector=status.phase=Running",
+                          "-o", "jsonpath={.items[0].metadata.name}")
+            if pod:
+                return pod
+        except Exception:
+            continue
+    # fallback: any pod with the label regardless of phase
+    for label in [PRIMARY_TARGET_LABEL, FALLBACK_LABEL]:
         try:
             pod = kubectl("get", "pod", "-n", NAMESPACE, "-l", label,
                           "-o", "jsonpath={.items[0].metadata.name}")
@@ -166,13 +269,74 @@ def get_target_pod():
     raise RuntimeError("No running victim workload pod found in namespace " + NAMESPACE)
 
 
-def get_pod_node(pod_name: str):
-    """Return the node name where the pod is hosted."""
+def get_pod_node(pod_name: str) -> str:
+    """Return the node name where the pod is currently scheduled."""
     try:
-        return kubectl("get", "pod", "-n", NAMESPACE, pod_name, "-o", "jsonpath={.spec.nodeName}")
+        return kubectl("get", "pod", "-n", NAMESPACE, pod_name,
+                       "-o", "jsonpath={.spec.nodeName}")
     except Exception:
         return VICTIM_NODE
 
+
+def get_pod_ready(pod_name: str) -> bool:
+    """Return True if the pod's Ready condition is True."""
+    try:
+        status = kubectl("get", "pod", "-n", NAMESPACE, pod_name,
+                         "-o", "jsonpath={.status.conditions[?(@.type=='Ready')].status}")
+        return status.strip() == "True"
+    except Exception:
+        return False
+
+
+def find_pod_on_node(node_name: str) -> str:
+    """Find the running attack-target pod on a specific node."""
+    try:
+        pods = kubectl(
+            "get", "pod", "-n", NAMESPACE,
+            "-l", PRIMARY_TARGET_LABEL,
+            "--field-selector", f"spec.nodeName={node_name},status.phase=Running",
+            "-o", "jsonpath={.items[0].metadata.name}"
+        )
+        return pods.strip()
+    except Exception:
+        return ""
+
+
+def node_is_ready(node_name: str) -> bool:
+    """Return True if a node is in Ready state."""
+    try:
+        status = kubectl("get", "node", node_name,
+                         "-o", "jsonpath={.status.conditions[?(@.type=='Ready')].status}")
+        return status.strip() == "True"
+    except Exception:
+        return False
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  HEALTH CHECK (HTTP)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def check_app_health(node_ip: str, port: int = 30080, path: str = "/healthz") -> tuple:
+    """
+    Check application health via NodePort HTTP.
+    Returns (is_healthy: bool, http_code: str, response_ms: float).
+    """
+    url = f"http://{node_ip}:{port}{path}"
+    start = time.time()
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "B37-HealthChecker"})
+        with urllib.request.urlopen(req, timeout=HEALTH_CHECK_TIMEOUT) as resp:
+            code = resp.getcode()
+            elapsed_ms = (time.time() - start) * 1000
+            return (code == 200), str(code), elapsed_ms
+    except Exception:
+        elapsed_ms = (time.time() - start) * 1000
+        return False, "TIMEOUT", elapsed_ms
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  PROMETHEUS / METRICS
+# ═══════════════════════════════════════════════════════════════════════════════
 
 def prometheus_query(prom_ip: str, query: str) -> float:
     """Execute PromQL query and return first scalar value."""
@@ -193,10 +357,6 @@ def collect_features(prom_ip: str, pod_name: str):
     """
     Collect 3 features from Prometheus telemetry for live detection:
       [net_bytes_sec, net_packets_sec, cpu_rate]
-
-    NOTE: These Prometheus features differ from the PCAP-derived features
-    (Info_3=TCP Window Size, Info_5=Packet Length) used to train the saved
-    offline model. See the module-level docstring for a full explanation.
     """
     net_bytes = prometheus_query(
         prom_ip,
@@ -225,31 +385,17 @@ def collect_features(prom_ip: str, pod_name: str):
     return [net_bytes, net_pkts, cpu_usage]
 
 
+# ═══════════════════════════════════════════════════════════════════════════════
+#  K-MEANS MODEL HELPERS (unchanged from original)
+# ═══════════════════════════════════════════════════════════════════════════════
+
 def identify_attack_cluster(kmeans: KMeans) -> int:
-    """
-    Dynamically identifies which centroid corresponds to the ATTACK cluster.
-    K-Means is unsupervised; we evaluate centroid traffic magnitudes
-    rather than blindly assuming cluster 0 or cluster 1.
-    """
     centroids = kmeans.cluster_centers_
-    # Score based on combined network volume and packet rate
     scores = centroids[:, 0] + (centroids[:, 1] * 100)
     return int(np.argmax(scores))
 
 
 def load_saved_model_reference():
-    """
-    Load the offline PCAP-trained KMeans model and its metadata as a
-    warm-start reference.  Returns (model, metadata) or (None, None) if
-    the joblib file is not available (graceful degradation).
-
-    The loaded model is NOT used for live Prometheus inference.  It is used
-    solely to validate that our understanding of which cluster = "attack"
-    is consistent with the offline training result:
-      - Offline attack cluster (cluster 0) had high TCP Window Size centroid
-        (~64830) and near-zero Packet Length (~0.0).
-      - We log the saved centroids so an operator can verify consistency.
-    """
     try:
         import joblib
     except ImportError:
@@ -269,6 +415,7 @@ def load_saved_model_reference():
         return None, metadata
 
     try:
+        import joblib
         model = joblib.load(SAVED_MODEL)
         log_event(f"[✓] Offline reference model loaded from {SAVED_MODEL}")
         return model, metadata
@@ -279,21 +426,8 @@ def load_saved_model_reference():
 
 def validate_cluster_consistency(live_kmeans: KMeans, live_attack_idx: int,
                                   ref_model, ref_metadata: dict) -> bool:
-    """
-    Compare the live session's attack cluster identification against the
-    offline trained model's known attack cluster index.
-
-    Because the two models operate in different feature spaces (Prometheus
-    vs. PCAP), we cannot compare centroid values directly.  Instead we
-    validate the structural interpretation: does the live model agree that
-    one cluster has significantly higher traffic magnitude than the other?
-    If so, we consider the cluster interpretation consistent.
-
-    Returns True if consistent (or if reference is unavailable), False
-    if the attack cluster identification appears inverted.
-    """
     if ref_model is None or ref_metadata is None:
-        return True  # No reference available; assume consistent
+        return True
 
     offline_attack_idx = ref_metadata.get("attack_cluster_index", 0)
     offline_centroids  = ref_metadata.get("centroids", [])
@@ -310,8 +444,6 @@ def validate_cluster_consistency(live_kmeans: KMeans, live_attack_idx: int,
             f"C1={[f'{v:.2f}' for v in offline_centroids[1]]}"
         )
 
-    # Structural check: live attack cluster should be the one with the
-    # higher aggregate network score, same logic as identify_attack_cluster().
     live_centroids = live_kmeans.cluster_centers_
     live_scores = live_centroids[:, 0] + (live_centroids[:, 1] * 100)
     live_max_cluster = int(np.argmax(live_scores))
@@ -332,16 +464,11 @@ def validate_cluster_consistency(live_kmeans: KMeans, live_attack_idx: int,
 
 
 def classify_sample(sample, kmeans, baseline_mean, baseline_std, attack_cluster_idx):
-    """
-    Multi-criteria classification combining K-Means centroid assignment
-    and Z-score statistical distance from baseline.
-    """
     feat = np.array(sample).reshape(1, -1)
     cluster = int(kmeans.predict(feat)[0])
     z_scores = (np.array(sample) - baseline_mean) / baseline_std
 
     is_kmeans_attack = (cluster == attack_cluster_idx)
-    # Check if network bytes or packet rate exceeds statistical threshold
     is_anomaly = bool(z_scores[0] > ATTACK_THRESHOLD or z_scores[1] > ATTACK_THRESHOLD)
 
     if is_kmeans_attack and is_anomaly:
@@ -351,66 +478,11 @@ def classify_sample(sample, kmeans, baseline_mean, baseline_std, attack_cluster_
     return "NORMAL", cluster, z_scores
 
 
-def trigger_jenkins_migration(attacked_pod: str, from_node: str, deployment: str = "web-app") -> bool:
-    """
-    Dispatches attack detection event to Jenkins REST API to trigger
-    the automated container migration pipeline.
-    """
-    import http.cookiejar
-    cookie_jar = http.cookiejar.CookieJar()
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookie_jar))
-
-    auth_str = f"{JENKINS_USER}:{JENKINS_PASSWORD}"
-    auth_b64 = __import__("base64").b64encode(auth_str.encode()).decode()
-    auth_header = f"Basic {auth_b64}"
-
-    log_event(f"[*] Contacting Jenkins controller at {JENKINS_URL}...")
-
-    # Acquire CSRF crumb
-    try:
-        crumb_url = f"{JENKINS_URL}/crumbIssuer/api/json"
-        req = urllib.request.Request(crumb_url, headers={"Authorization": auth_header})
-        with opener.open(req, timeout=6) as resp:
-            cdata = json.loads(resp.read().decode())
-        crumb_field = cdata["crumbRequestField"]
-        crumb_val = cdata["crumb"]
-    except Exception as exc:
-        log_event(f"[!] Jenkins crumb acquisition failed: {exc}")
-        return False
-
-    # Trigger parameterized build
-    params = {
-        "ATTACKED_POD": attacked_pod,
-        "FROM_NODE": from_node,
-        "TO_NODE": SAFE_NODE,
-        "DEPLOYMENT": deployment,
-        "NAMESPACE": NAMESPACE
-    }
-    body = urllib.parse.urlencode(params).encode()
-    build_url = f"{JENKINS_URL}/job/{JENKINS_JOB}/buildWithParameters"
-
-    try:
-        req = urllib.request.Request(
-            build_url,
-            data=body,
-            headers={
-                "Authorization": auth_header,
-                crumb_field: crumb_val,
-                "Content-Type": "application/x-www-form-urlencoded"
-            }
-        )
-        with opener.open(req, timeout=8) as resp:
-            code = resp.getcode()
-        return code in (200, 201)
-    except Exception as exc:
-        log_event(f"[!] Jenkins build dispatch failed: {exc}")
-        return False
-
+# ═══════════════════════════════════════════════════════════════════════════════
+#  EVIDENCE PRESERVATION
+# ═══════════════════════════════════════════════════════════════════════════════
 
 def preserve_attack_evidence(attack_id: str, pod_name: str, metrics: list):
-    """
-    Preserves PCAP file, metadata, and extracted features for audit and evaluator review.
-    """
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     event_data = {
         "attack_id": attack_id,
@@ -434,7 +506,6 @@ def preserve_attack_evidence(attack_id: str, pod_name: str, metrics: list):
     except Exception as e:
         log_event(f"[!] Could not save attack evidence: {e}")
 
-    # Tag and copy current packet capture
     try:
         subprocess.run(
             ["bash", os.path.join(BASE_DIR, "scripts", "packet_capture.sh"), "tag-attack", attack_id],
@@ -443,6 +514,226 @@ def preserve_attack_evidence(attack_id: str, pod_name: str, metrics: list):
     except Exception:
         pass
 
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  MIGRATION TRIGGER & DESTINATION VERIFICATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def trigger_migration(pod_name: str, dry_run: bool = False) -> bool:
+    """
+    Call migrate_pod.sh to move the application to SAFE_NODE.
+    Returns True if migration completed and pod is verified on SAFE_NODE.
+    """
+    if dry_run:
+        log_event(f"[DRY-RUN] Migration would call: bash scripts/migrate_pod.sh {pod_name}")
+        return False
+
+    log_event(f"[*] Triggering migration via migrate_pod.sh ...")
+    set_app_state("MIGRATING", {
+        "migration_trigger_time": datetime.datetime.now().isoformat(),
+        "migrating_pod": pod_name,
+        "from_node": VICTIM_NODE,
+        "to_node": SAFE_NODE,
+    })
+
+    res = subprocess.run(
+        ["bash", os.path.join(BASE_DIR, "scripts", "migrate_pod.sh"), pod_name],
+        check=False
+    )
+
+    if res.returncode != 0:
+        log_event(f"[!] Migration script exited {res.returncode}. Checking pod status anyway...")
+
+    # Verify destination regardless of exit code
+    return verify_destination_pod()
+
+
+def verify_destination_pod(timeout: int = VERIFY_TIMEOUT) -> bool:
+    """
+    Wait until the attack-target pod is Running & Ready on SAFE_NODE.
+    Returns True on success, False on timeout.
+    """
+    set_app_state("VERIFYING_DESTINATION")
+    log_event(f"[*] Verifying destination pod on {SAFE_NODE} (timeout: {timeout}s)...")
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            pod_name = find_pod_on_node(SAFE_NODE)
+            if pod_name and get_pod_ready(pod_name):
+                # Also verify HTTP health
+                healthy, code, ms = check_app_health(SAFE_IP)
+                if healthy:
+                    log_event(
+                        f"[✓] Destination verified: pod={pod_name} on {SAFE_NODE} | "
+                        f"HTTP {code} in {ms:.0f}ms"
+                    )
+                    return True
+                else:
+                    log_event(f"[*] Pod ready but health check returned {code} — retrying...")
+        except Exception as e:
+            log_event(f"[*] Verification probe: {e}", to_console=False)
+        time.sleep(3)
+
+    log_event(f"[!] Destination verification timed out after {timeout}s.")
+    return False
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  SAFE-NODE MONITORING LOOP  (Post-Migration)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+def print_migration_success_banner(prev_node: str, curr_node: str, curr_ip: str):
+    sep = "=" * 52
+    print(f"\n{GREEN}{BOLD}{sep}{RESET}")
+    print(f"{GREEN}{BOLD} APPLICATION MIGRATION SUCCESSFUL{RESET}")
+    print(f"{GREEN}{BOLD}{sep}{RESET}")
+    print(f"  Previous Node : {YELLOW}{prev_node}{RESET}")
+    print(f"  Current Node  : {GREEN}{curr_node}{RESET}")
+    print(f"")
+    print(f"  Application   : attack-target")
+    print(f"  Status        : {GREEN}MIGRATED{RESET}")
+    print(f"  Health        : {GREEN}HEALTHY{RESET}")
+    print(f"")
+    print(f"  Monitoring Target   : {GREEN}{curr_ip}{RESET}")
+    print(f"  Monitoring Mode     : {CYAN}SAFE NODE APPLICATION MONITORING{RESET}")
+    print(f"")
+    print(f"  Victim Attack Monitoring :")
+    print(f"  {YELLOW}DISABLED for migration triggers{RESET}")
+    print(f"  (Attack traffic on {prev_node} will not re-trigger migration)")
+    print(f"{GREEN}{BOLD}{sep}{RESET}\n")
+    print(f"  {'TIME':<10} {'NODE':<22} {'STATUS':<12} {'HEALTH'}")
+    print(f"  {'-'*60}")
+
+
+def run_safe_node_monitoring(prom_ip: str):
+    """
+    Post-migration monitoring loop.
+
+    - Monitors the application on SAFE_NODE via HTTP health check.
+    - Monitors CPU / memory on SAFE_NODE via Prometheus.
+    - Does NOT use victim-node metrics.
+    - Does NOT trigger migration.
+    - Exits when the pod is detected back on VICTIM_NODE (rollback occurred).
+    """
+    set_app_state("SAFE_NODE_MONITORING", {
+        "active_node": SAFE_NODE,
+        "active_node_ip": SAFE_IP,
+        "monitoring_target": SAFE_NODE,
+        "victim_migration_triggers": "DISABLED",
+    })
+
+    log_event(f"\n[*] Entering SAFE NODE MONITORING mode — target: {SAFE_NODE} ({SAFE_IP})")
+
+    # Find current pod on safe node
+    safe_pod = find_pod_on_node(SAFE_NODE)
+
+    print_migration_success_banner(VICTIM_NODE, SAFE_NODE, SAFE_IP)
+
+    consecutive_unhealthy = 0
+    MAX_UNHEALTHY = 6   # 6 × 5s = 30s before warning
+
+    while True:
+        try:
+            # Re-discover pod dynamically (handles rollback detection)
+            current_pod = get_target_pod()
+            current_node = get_pod_node(current_pod)
+
+            # ── Rollback detected ─────────────────────────────────────────────
+            if current_node == VICTIM_NODE:
+                log_event(f"\n[*] Pod detected back on {VICTIM_NODE} — rollback occurred.")
+                _handle_rollback_detected(current_pod)
+                return  # Exit safe-node loop — caller will restart NORMAL detection
+
+            # ── Health check ──────────────────────────────────────────────────
+            ts = datetime.datetime.now().strftime("%H:%M:%S")
+            healthy, http_code, ms = check_app_health(SAFE_IP)
+
+            if healthy:
+                consecutive_unhealthy = 0
+                colour = GREEN
+                status_str = "HEALTHY"
+            else:
+                consecutive_unhealthy += 1
+                colour = RED
+                status_str = "UNHEALTHY"
+
+            print(f"  {DIM}{ts}{RESET}  {colour}{SAFE_NODE:<22}{RESET}  "
+                  f"{colour}{status_str:<12}{RESET}  HTTP {http_code}  ({ms:.0f}ms)")
+            sys.stdout.flush()
+
+            # ── Prometheus metrics for context (non-triggering) ───────────────
+            if safe_pod:
+                cpu = prometheus_query(
+                    prom_ip,
+                    f'rate(container_cpu_usage_seconds_total{{pod="{safe_pod}"}}[2m])'
+                )
+                mem = prometheus_query(
+                    prom_ip,
+                    f'container_memory_working_set_bytes{{pod="{safe_pod}"}}'
+                )
+                if cpu > 0 or mem > 0:
+                    log_event(
+                        f"[metrics] safe-node | CPU: {cpu:.5f} | "
+                        f"MEM: {mem/1024/1024:.1f} MB | HTTP: {http_code}",
+                        to_console=False
+                    )
+
+            # ── Unhealthy warning ─────────────────────────────────────────────
+            if consecutive_unhealthy == MAX_UNHEALTHY:
+                log_event(
+                    f"{YELLOW}[!] Application on {SAFE_NODE} has been unhealthy for "
+                    f"{consecutive_unhealthy * HEALTH_CHECK_INTERVAL}s. "
+                    f"Manual intervention may be required.{RESET}"
+                )
+
+        except Exception as e:
+            log_event(f"[!] Safe-node monitor error: {e}", to_console=False)
+
+        time.sleep(HEALTH_CHECK_INTERVAL)
+
+
+def _handle_rollback_detected(pod_name: str):
+    """Update state when a rollback is detected."""
+    set_app_state("VERIFYING_ROLLBACK")
+    log_event("[*] Verifying rollback — waiting for pod to be Ready on victim node...")
+
+    deadline = time.time() + VERIFY_TIMEOUT
+    while time.time() < deadline:
+        if get_pod_ready(pod_name):
+            healthy, code, ms = check_app_health(VICTIM_IP)
+            if healthy:
+                log_event(f"[✓] Rollback verified: pod={pod_name} on {VICTIM_NODE} | HTTP {code}")
+                set_app_state("NORMAL", {
+                    "active_node": VICTIM_NODE,
+                    "active_node_ip": VICTIM_IP,
+                    "monitoring_target": VICTIM_NODE,
+                    "status": "ROLLED_BACK_TO_VICTIM",
+                    "rollback_time": datetime.datetime.now().isoformat(),
+                })
+                _print_rollback_success_banner()
+                return
+        time.sleep(3)
+
+    log_event("[!] Rollback verification timed out. Returning to NORMAL monitoring anyway.")
+    set_app_state("NORMAL", {"active_node": VICTIM_NODE, "monitoring_target": VICTIM_NODE})
+
+
+def _print_rollback_success_banner():
+    sep = "=" * 52
+    print(f"\n{CYAN}{BOLD}{sep}{RESET}")
+    print(f"{CYAN}{BOLD} ROLLBACK COMPLETE{RESET}")
+    print(f"{CYAN}{BOLD}{sep}{RESET}")
+    print(f"  Application   : attack-target")
+    print(f"  Current Node  : {GREEN}{VICTIM_NODE} ({VICTIM_IP}){RESET}")
+    print(f"  Status        : {GREEN}NORMAL{RESET}")
+    print(f"  Monitoring    : {CYAN}Resumed K-Means detection on {VICTIM_NODE}{RESET}")
+    print(f"{CYAN}{BOLD}{sep}{RESET}\n")
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  CLI / MODEL INFO
+# ═══════════════════════════════════════════════════════════════════════════════
 
 def print_model_info():
     """Print metadata of the saved offline KMeans model and exit."""
@@ -482,41 +773,34 @@ def print_model_info():
 
 
 def parse_args():
-    """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description="Project B37 — K-Means Real-Time Attack Detector & Jenkins Migration Controller"
+        description="Project B37 — K-Means Real-Time Attack Detector & Migration Controller"
     )
     parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        default=False,
-        help=(
-            "Run detection loop but do NOT trigger Jenkins migration or fallback script. "
-            "Useful for testing detector behaviour without side effects."
-        )
+        "--dry-run", action="store_true", default=False,
+        help="Run detection loop but do NOT trigger migration."
     )
     parser.add_argument(
-        "--model-info",
-        action="store_true",
-        default=False,
+        "--model-info", action="store_true", default=False,
         help="Print metadata of the saved offline KMeans model and exit."
     )
     parser.add_argument(
-        "--no-ref-model",
-        action="store_true",
-        default=False,
+        "--no-ref-model", action="store_true", default=False,
         help="Skip loading the saved offline reference model on startup."
     )
     return parser.parse_args()
 
 
+# ═══════════════════════════════════════════════════════════════════════════════
+#  MAIN
+# ═══════════════════════════════════════════════════════════════════════════════
+
 def main():
     args = parse_args()
 
-    # Handle --model-info early exit
     if args.model_info:
         print_model_info()
-        return  # sys.exit called inside; this is a safety return
+        return
 
     print(f"\n{BOLD}{'='*75}{RESET}")
     print(f"{BOLD} [Project B37] K-Means Attack Detection & Automated Migration System{RESET}")
@@ -524,13 +808,12 @@ def main():
     print(f"  {CYAN}VICTIM NODE   {RESET}: {VICTIM_NODE:<18} ({VICTIM_IP})  ← Attack Simulation Target")
     print(f"  {CYAN}SAFE DEST NODE{RESET}: {SAFE_NODE:<18} ({SAFE_IP})   ← Automated Migration Target")
     print(f"  {CYAN}CONTROLLER    {RESET}: {MONITOR_NODE:<18} ({MONITOR_IP})  ← Real-Time K-Means Detector")
-    print(f"  {CYAN}JENKINS URL   {RESET}: {JENKINS_URL}")
     print(f"  {CYAN}CONFIRM WINDOW{RESET}: {CONFIRM_COUNT} consecutive readings | Cooldown: {COOLDOWN_PERIOD}s")
     if args.dry_run:
-        print(f"  {YELLOW}DRY-RUN MODE  {RESET}: Jenkins migration will NOT be triggered")
+        print(f"  {YELLOW}DRY-RUN MODE  {RESET}: Migration will NOT be triggered")
     print(f"{BOLD}{'='*75}{RESET}\n")
 
-    # ── Load saved offline model as warm-start reference ──────────────────
+    # ── Load saved offline model as warm-start reference ──────────────────────
     ref_model, ref_metadata = None, None
     if not args.no_ref_model:
         ref_model, ref_metadata = load_saved_model_reference()
@@ -538,134 +821,197 @@ def main():
     prom_ip = get_prometheus_ip()
     log_event(f"[*] Prometheus endpoint: http://{prom_ip}:9090")
 
-    try:
-        pod_name = get_target_pod()
-        node_name = get_pod_node(pod_name)
-    except Exception as e:
-        log_event(f"[!] Target discovery error: {e}")
-        sys.exit(1)
-
-    # Resolve the actual node IP from the node name for accurate display
-    _node_ip_map = {VICTIM_NODE: VICTIM_IP, SAFE_NODE: SAFE_IP}
-    _display_ip  = _node_ip_map.get(node_name, node_name)
-    log_event(f"[*] Active target pod: {pod_name} on node: {node_name} ({_display_ip})")
-
-    # ── Phase 1: Baseline Telemetry Collection ───────────────────────────
-    log_event(f"[*] Collecting {BASELINE_SAMPLES} baseline samples ({BASELINE_SAMPLES * POLL_INTERVAL}s normal traffic)...")
-    baseline_samples = []
-
-    for i in range(BASELINE_SAMPLES):
-        m = collect_features(prom_ip, pod_name)
-        baseline_samples.append(m)
-        print(f"    Sample {i+1:2d}/{BASELINE_SAMPLES} | Net: {m[0]/1024:7.1f} KB/s | Pkts: {m[1]:6.0f}/s | CPU: {m[2]:.5f}")
-        time.sleep(POLL_INTERVAL)
-
-    X_base = np.array(baseline_samples)
-    base_mean = X_base.mean(axis=0)
-    base_std  = np.where(X_base.std(axis=0) < 1e-6, 1.0, X_base.std(axis=0))
-
-    # Initialize session-local K-Means clustering (k=2) on Prometheus baseline data.
-    # This is independent of the offline PCAP-trained model — see module docstring.
-    kmeans = KMeans(n_clusters=2, random_state=42, n_init=10)
-    kmeans.fit(X_base)
-    attack_cluster_idx = identify_attack_cluster(kmeans)
-
-    log_event(f"[✓] Normal baseline established. K-Means Attack Cluster Index: {attack_cluster_idx}")
-    print(f"    Baseline Mean: Net={base_mean[0]/1024:.2f} KB/s, Pkts={base_mean[1]:.1f}/s, CPU={base_mean[2]:.5f}")
-
-    # ── Warm-Start Consistency Check ──────────────────────────────────────
-    if ref_model is not None or ref_metadata is not None:
-        validate_cluster_consistency(kmeans, attack_cluster_idx, ref_model, ref_metadata)
-
-    print(f"\n{GREEN}{BOLD}[*] Real-Time K-Means Detector ACTIVE.{RESET}")
-    print(f"[*] In another terminal, run: sudo hping3 -S -p 30080 --flood -c 50000 {VICTIM_IP}\n")
-
-    print(f"  {'Status':<10} {'Net KB/s':>12} {'Pkts/s':>10} {'CPU':>8}  {'Cluster':>8}  {'Z-Score':>8}")
-    print(f"  {'-'*64}")
-
-    # ── Phase 2: Live Detection Loop ─────────────────────────────────────
-    attack_streak = 0
-    last_migration_time = 0
-
+    # ── Outer loop: supports restart after rollback ───────────────────────────
     while True:
+        # Discover where the pod is right now
         try:
             pod_name = get_target_pod()
             node_name = get_pod_node(pod_name)
-        except Exception:
-            time.sleep(POLL_INTERVAL)
+        except Exception as e:
+            log_event(f"[!] Target discovery error: {e} — retrying in 10s")
+            time.sleep(10)
             continue
 
-        # Safety check: if the target pod is already on the safe/destination node,
-        # skip attack detection and migration trigger to prevent false positives
-        # after a successful migration event.
+        _node_ip_map = {VICTIM_NODE: VICTIM_IP, SAFE_NODE: SAFE_IP}
+        _display_ip  = _node_ip_map.get(node_name, node_name)
+        log_event(f"[*] Active target pod: {pod_name} on node: {node_name} ({_display_ip})")
+
+        # ── If pod is already on SAFE_NODE at startup, go straight to safe monitoring ──
         if node_name == SAFE_NODE:
-            log_event(f"[*] Pod '{pod_name}' already on safe node ({SAFE_NODE}). Migration complete — detection paused.")
-            log_event(f"[*] Restart detector or set VICTIM_NODE env to monitor a new victim pod.")
-            attack_streak = 0
-            time.sleep(POLL_INTERVAL * 5)
-            continue
+            log_event(
+                f"[*] Pod '{pod_name}' is already on {SAFE_NODE}. "
+                f"Skipping attack detection — entering safe-node monitoring."
+            )
+            set_app_state("MIGRATED", {
+                "active_node": SAFE_NODE,
+                "active_node_ip": SAFE_IP,
+                "monitoring_target": SAFE_NODE,
+            })
+            run_safe_node_monitoring(prom_ip)
+            # run_safe_node_monitoring returns only on rollback detection
+            log_event("[*] Resuming K-Means detection after rollback...")
+            continue  # restart outer loop → re-collect baseline on VICTIM_NODE
 
-        metrics = collect_features(prom_ip, pod_name)
-        status, cluster, z_scores = classify_sample(
-            metrics, kmeans, base_mean, base_std, attack_cluster_idx
+        # ── Phase 1: Baseline Telemetry Collection ───────────────────────────
+        set_app_state("NORMAL", {
+            "active_node": VICTIM_NODE,
+            "active_node_ip": VICTIM_IP,
+            "monitoring_target": VICTIM_NODE,
+        })
+        log_event(
+            f"[*] Collecting {BASELINE_SAMPLES} baseline samples "
+            f"({BASELINE_SAMPLES * POLL_INTERVAL}s normal traffic)..."
         )
+        baseline_samples = []
 
-        colour = GREEN if status == "NORMAL" else (YELLOW if status == "WARNING" else RED)
-        z_disp = max(z_scores[0], z_scores[1])
+        for i in range(BASELINE_SAMPLES):
+            m = collect_features(prom_ip, pod_name)
+            baseline_samples.append(m)
+            print(
+                f"    Sample {i+1:2d}/{BASELINE_SAMPLES} | "
+                f"Net: {m[0]/1024:7.1f} KB/s | Pkts: {m[1]:6.0f}/s | CPU: {m[2]:.5f}"
+            )
+            time.sleep(POLL_INTERVAL)
 
-        print(f"  {colour}{status:<10}{RESET} {metrics[0]/1024:>12.1f} {metrics[1]:>10.0f} {metrics[2]:>8.5f}  C{cluster:>7}  {z_disp:>7.2f}σ")
-        sys.stdout.flush()
+        X_base     = np.array(baseline_samples)
+        base_mean  = X_base.mean(axis=0)
+        base_std   = np.where(X_base.std(axis=0) < 1e-6, 1.0, X_base.std(axis=0))
 
-        now = time.time()
-        in_cooldown = (now - last_migration_time) < COOLDOWN_PERIOD
+        # ── Fit session K-Means model on baseline ────────────────────────────
+        kmeans = KMeans(n_clusters=2, random_state=42, n_init=10)
+        kmeans.fit(X_base)
+        attack_cluster_idx = identify_attack_cluster(kmeans)
 
-        if status == "ATTACK":
-            attack_streak += 1
-            print(f"  {RED}         ↑ Anomaly confirmed ({attack_streak}/{CONFIRM_COUNT}){RESET}")
-        else:
-            attack_streak = 0
+        log_event(f"[*] Session K-Means model fitted on {BASELINE_SAMPLES} baseline samples.")
+        log_event(f"    Attack cluster index: C{attack_cluster_idx}")
+        log_event(f"    Baseline Mean: Net={base_mean[0]/1024:.2f} KB/s, Pkts={base_mean[1]:.1f}/s, CPU={base_mean[2]:.5f}")
 
-        # Check if confirmation threshold is reached
-        if attack_streak >= CONFIRM_COUNT:
-            attack_id = f"ATTACK_{int(now)}"
-            log_event(f"\n{'!'*70}\n[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!\n{'!'*70}")
-            log_event(f"Target Pod  : {pod_name} on {node_name} ({_node_ip_map.get(node_name, node_name)})")
-            log_event(f"Attack ID   : {attack_id}")
-            log_event(f"Metrics     : Net={metrics[0]/1024:.1f} KB/s, Packets={metrics[1]:.0f}/s, Z-Score={z_disp:.2f}σ")
+        if ref_model is not None or ref_metadata is not None:
+            validate_cluster_consistency(kmeans, attack_cluster_idx, ref_model, ref_metadata)
 
-            preserve_attack_evidence(attack_id, pod_name, metrics)
+        print(f"\n{GREEN}{BOLD}[*] Real-Time K-Means Detector ACTIVE.{RESET}")
+        print(f"[*] Monitoring: {VICTIM_NODE} ({VICTIM_IP}) — victim node\n")
+        print(f"  {'Status':<10} {'Net KB/s':>12} {'Pkts/s':>10} {'CPU':>8}  {'Cluster':>8}  {'Z-Score':>8}")
+        print(f"  {'-'*64}")
 
-            if in_cooldown:
-                log_event(f"[!] Migration in cooldown window ({round(COOLDOWN_PERIOD - (now - last_migration_time))}s remaining). Skipping repeated trigger.")
-                attack_streak = 0
+        # ── Phase 2: Live Detection Loop ─────────────────────────────────────
+        attack_streak       = 0
+        last_migration_time = 0
+
+        while True:
+            # Re-discover pod location every iteration (critical for rollback detection)
+            try:
+                pod_name  = get_target_pod()
+                node_name = get_pod_node(pod_name)
+            except Exception:
                 time.sleep(POLL_INTERVAL)
                 continue
 
-            if args.dry_run:
-                log_event(f"[DRY-RUN] Attack confirmed — Jenkins migration skipped (--dry-run active).")
-                log_event(f"[DRY-RUN] Would have triggered: {JENKINS_URL}/job/{JENKINS_JOB}/buildWithParameters")
+            # ── Pod already on SAFE_NODE → switch to safe monitoring ─────────
+            # This is the KEY FIX: when migration is complete the outer "if"
+            # used to just sleep+log. Now we immediately switch monitoring target
+            # and stop feeding victim-node metrics into the K-Means loop.
+            if node_name == SAFE_NODE:
+                app_state = get_app_state()
+                if app_state not in ("MIGRATING", "VERIFYING_DESTINATION"):
+                    # Migration was externally triggered or already complete
+                    set_app_state("MIGRATED", {
+                        "active_node": SAFE_NODE,
+                        "active_node_ip": SAFE_IP,
+                        "monitoring_target": SAFE_NODE,
+                    })
+                log_event(
+                    f"\n[✓] Pod '{pod_name}' confirmed on {SAFE_NODE}. "
+                    f"Switching monitoring target to {SAFE_NODE} ({SAFE_IP})."
+                )
+                run_safe_node_monitoring(prom_ip)
+                # Returns only when rollback detected → break to outer loop
+                log_event("[*] Resuming K-Means detection after rollback...")
+                break  # break inner loop → outer loop re-collects baseline
+
+            # ── Collect metrics from VICTIM pod (not safe node) ──────────────
+            metrics = collect_features(prom_ip, pod_name)
+            status, cluster, z_scores = classify_sample(
+                metrics, kmeans, base_mean, base_std, attack_cluster_idx
+            )
+
+            colour = GREEN if status == "NORMAL" else (YELLOW if status == "WARNING" else RED)
+            z_disp = max(z_scores[0], z_scores[1])
+
+            print(
+                f"  {colour}{status:<10}{RESET} {metrics[0]/1024:>12.1f} "
+                f"{metrics[1]:>10.0f} {metrics[2]:>8.5f}  C{cluster:>7}  {z_disp:>7.2f}σ"
+            )
+            sys.stdout.flush()
+
+            now       = time.time()
+            in_cooldown = (now - last_migration_time) < COOLDOWN_PERIOD
+
+            if status == "ATTACK":
+                attack_streak += 1
+                print(f"  {RED}         ↑ Anomaly confirmed ({attack_streak}/{CONFIRM_COUNT}){RESET}")
+            else:
+                attack_streak = 0
+
+            # ── Confirmation threshold reached → trigger migration ────────────
+            if attack_streak >= CONFIRM_COUNT:
+                attack_id = f"ATTACK_{int(now)}"
+                log_event(f"\n{'!'*70}\n[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!\n{'!'*70}")
+                log_event(f"Target Pod  : {pod_name} on {node_name} ({_node_ip_map.get(node_name, node_name)})")
+                log_event(f"Attack ID   : {attack_id}")
+                log_event(f"Metrics     : Net={metrics[0]/1024:.1f} KB/s, Packets={metrics[1]:.0f}/s, Z-Score={z_disp:.2f}σ")
+
+                set_app_state("ATTACK_DETECTED", {
+                    "attack_id": attack_id,
+                    "attack_node": node_name,
+                })
+                preserve_attack_evidence(attack_id, pod_name, metrics)
+
+                if in_cooldown:
+                    log_event(
+                        f"[!] Migration in cooldown window "
+                        f"({round(COOLDOWN_PERIOD - (now - last_migration_time))}s remaining). "
+                        f"Skipping repeated trigger."
+                    )
+                    attack_streak = 0
+                    time.sleep(POLL_INTERVAL)
+                    continue
+
+                if args.dry_run:
+                    log_event(f"[DRY-RUN] Attack confirmed — migration skipped (--dry-run active).")
+                    last_migration_time = time.time()
+                    attack_streak = 0
+                    log_event(f"[*] Entering cooldown period ({COOLDOWN_PERIOD}s).\n")
+                    time.sleep(POLL_INTERVAL)
+                    continue
+
+                # Trigger migration + verify destination
+                migrated = trigger_migration(pod_name, dry_run=args.dry_run)
+
+                if migrated:
+                    set_app_state("MIGRATED", {
+                        "active_node": SAFE_NODE,
+                        "active_node_ip": SAFE_IP,
+                        "monitoring_target": SAFE_NODE,
+                        "status": "MIGRATED_TO_MASTER",
+                        "migration_time": datetime.datetime.now().isoformat(),
+                    })
+                    log_event(f"[✓] Migration verified — pod is healthy on {SAFE_NODE}.")
+                    # Switch immediately to safe-node monitoring
+                    run_safe_node_monitoring(prom_ip)
+                    # Returns after rollback
+                    log_event("[*] Resuming K-Means detection after rollback...")
+                    break  # restart outer loop
+                else:
+                    log_event(f"[!] Migration verification failed. Continuing detection.")
+
                 last_migration_time = time.time()
                 attack_streak = 0
                 log_event(f"[*] Entering cooldown period ({COOLDOWN_PERIOD}s).\n")
-                time.sleep(POLL_INTERVAL)
-                continue
 
-            # Trigger migration directly via migrate_pod.sh (bypass Jenkins)
-            log_event(f"[*] Triggering direct migration via migrate_pod.sh ...")
-            res = subprocess.run(
-                ["bash", os.path.join(BASE_DIR, "scripts", "migrate_pod.sh"), pod_name],
-                check=False
-            )
-            if res.returncode == 0:
-                log_event(f"[✓] Migration script completed successfully — pod moved to {SAFE_NODE}.")
-            else:
-                log_event(f"[!] Migration script failed (exit {res.returncode}). Check logs/migration.log")
-
-            last_migration_time = time.time()
-            attack_streak = 0
-            log_event(f"[*] Entering cooldown period ({COOLDOWN_PERIOD}s) to allow pod migration to settle.\n")
-
-        time.sleep(POLL_INTERVAL)
+            time.sleep(POLL_INTERVAL)
+        # end inner while (live detection)
+    # end outer while (restart loop)
 
 
 if __name__ == "__main__":

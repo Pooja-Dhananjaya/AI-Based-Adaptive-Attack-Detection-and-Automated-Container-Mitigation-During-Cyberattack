@@ -1,9 +1,8 @@
 {
-  "status": "ROLLED_BACK_TO_VICTIM",
-  "rollback_timestamp": "2026-11-27 11:53:13",
-  "returned_node": "vgst-04",
-  "returned_ip": "172.17.15.183",
-  "source_node": "nmit-03-b650m-k",
-  "workloads_restored": ["attack-target"],
-  "health_verification": "SUCCESS"
+  "app_state": "NORMAL",
+  "active_node": "vgst-04",
+  "active_node_ip": "172.17.15.183",
+  "monitoring_target": "vgst-04",
+  "status": "RESET",
+  "reset_timestamp": "2026-11-27 12:33:00"
 }
