@@ -18,7 +18,7 @@ set -euo pipefail
 KUBECTL="microk8s kubectl"
 NAMESPACE="default"
 VICTIM_NODE="vgst-04"   # 172.17.15.183
-MASTER_NODE="master"    # 172.17.30.4
+MASTER_NODE="nmit-03-b650m-k"  # 172.17.24.153 — K8s control-plane + migration destination
 
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE_DIR="${BASE_DIR}/migration_data/migration_history"
@@ -38,7 +38,7 @@ echo "==========================================================================
 echo "  PROJECT B37 — FULL DEMO ENVIRONMENT RESET"
 echo "  Reset timestamp : $(timestamp)"
 echo "  Victim node     : ${VICTIM_NODE} (172.17.15.183)"
-echo "  Master node     : ${MASTER_NODE} (172.17.30.4)"
+echo "  Master node     : ${MASTER_NODE} (172.17.24.153)"
 echo "=============================================================================="
 echo ""
 

@@ -2,13 +2,12 @@
 """
 ml/attack_detector.py — Project B37
 ==========================================================
-Real-Time K-Means Attack Detection & Jenkins Automation Controller
+Real-Time K-Means Attack Detection & Automated Container Migration Controller
 
-Architecture Roles:
-  VICTIM NODE   : vgst-04         (172.17.15.183)  — targets of attack
-  DEST SAFE NODE: master          (172.17.30.4)    — migration destination
-  CONTROLLER    : nmit-03-b650m-k (172.17.24.153)  — runs detection engine
-  JENKINS CI/CD : master          (172.17.30.4:32100) — automated migration
+Architecture Roles (2-Node):
+  VICTIM NODE   : vgst-04         (172.17.15.183)  — hosts web app, target of attack
+  SAFE NODE     : nmit-03-b650m-k (172.17.24.153)  — K8s master + migration destination
+  (Both roles above run on these 2 systems; no third node used)
 
 Workflow:
   1. Captures telemetry from Prometheus / Kubernetes / TCPDump
@@ -70,14 +69,14 @@ from sklearn.cluster import KMeans
 
 # ── Cluster & Node Configuration ──────────────────────────────────────────────
 VICTIM_NODE   = os.getenv("VICTIM_NODE", "vgst-04")
-SAFE_NODE     = os.getenv("SAFE_NODE", "master")
+SAFE_NODE     = os.getenv("SAFE_NODE", "nmit-03-b650m-k")
 MONITOR_NODE  = os.getenv("MONITOR_NODE", "nmit-03-b650m-k")
 
 VICTIM_IP     = os.getenv("VICTIM_IP", "172.17.15.183")
-SAFE_IP       = os.getenv("SAFE_IP", "172.17.30.4")
+SAFE_IP       = os.getenv("SAFE_IP", "172.17.24.153")
 MONITOR_IP    = os.getenv("MONITOR_IP", "172.17.24.153")
 
-# ── Jenkins CI/CD Configuration ───────────────────────────────────────────────
+# ── Jenkins CI/CD Configuration (kept for --dry-run reference; not used in direct mode) ──
 JENKINS_URL      = os.getenv("JENKINS_URL", f"http://{SAFE_IP}:32100")
 JENKINS_USER     = os.getenv("JENKINS_USER", "admin")
 JENKINS_PASSWORD = os.getenv("JENKINS_PASSWORD", "admin123")

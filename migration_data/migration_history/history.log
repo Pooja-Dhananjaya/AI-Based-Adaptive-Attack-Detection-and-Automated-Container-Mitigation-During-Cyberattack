@@ -5,3 +5,5 @@
 [2026-11-16 11:16:26] START: Initiating rollback of application workloads to vgst-04.
 [2026-11-16 11:18:47] COMPLETE: Workloads successfully rolled back and verified Running on vgst-04.
 [2026-11-27 09:35:33] RESET: Demo environment reset. Nodes uncordoned. State cleared.
+[2026-11-27 11:53:00] START: Initiating rollback of application workloads to vgst-04.
+[2026-11-27 11:53:13] COMPLETE: Workloads successfully rolled back and verified Running on vgst-04.

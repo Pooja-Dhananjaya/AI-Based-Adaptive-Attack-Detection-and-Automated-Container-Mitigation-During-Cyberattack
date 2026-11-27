@@ -3,6 +3,10 @@
 # scripts/migration_control.sh — Manual Migration Control & Safe Rollback
 # Part of Project B37: AI Attack Detection & Automated Container Migration
 #
+# 2-Node Architecture:
+#   VICTIM : vgst-04         (172.17.15.183) — hosts web app, attack target
+#   MASTER : nmit-03-b650m-k (172.17.24.153) — K8s control-plane + migration dest
+#
 # Supported Commands:
 #   ./scripts/migration_control.sh status    - Display application locations and health
 #   ./scripts/migration_control.sh stay      - Keep migrated containers on master
@@ -30,8 +34,8 @@ mkdir -p "${STATE_DIR}" "${CHECKPOINT_DIR}" "${TRANSFERRED_DIR}" "${LOG_DIR}"
 KUBECTL="microk8s kubectl"
 NAMESPACE="default"
 
-VICTIM_NODE="vgst-04"          # 172.17.15.183
-MASTER_NODE="master"           # 172.17.30.4
+VICTIM_NODE="vgst-04"           # 172.17.15.183
+MASTER_NODE="nmit-03-b650m-k"  # 172.17.24.153 — K8s control-plane + migration destination
 
 # Monitored workloads
 WORKLOADS=("attack-target")
@@ -86,7 +90,7 @@ show_status() {
             local health="Ready"
             if [[ "${dep}" == "attack-target" ]]; then
                 local res
-                res=$(curl -s --connect-timeout 2 "http://172.17.15.183:30080/healthz" 2>/dev/null || curl -s --connect-timeout 2 "http://172.17.30.4:30080/healthz" 2>/dev/null || true)
+                res=$(curl -s --connect-timeout 2 "http://172.17.15.183:30080/healthz" 2>/dev/null || curl -s --connect-timeout 2 "http://172.17.24.153:30080/healthz" 2>/dev/null || true)
                 if [[ "${res}" =~ "ok" || "${res}" =~ "healthy" ]]; then health="Healthy (HTTP 200)"; fi
             fi
 
@@ -122,7 +126,7 @@ keep_on_master() {
     echo ""
     echo "========================================================================"
     echo " [OPTION A] Keeping Migrated Containers Permanently on Master Node"
-    echo " Destination Node : ${MASTER_NODE} (172.17.30.4)"
+    echo " Destination Node : ${MASTER_NODE} (172.17.24.153)"
     echo " Original Node    : ${VICTIM_NODE} (172.17.15.183)"
     echo "========================================================================"
 
@@ -135,14 +139,14 @@ keep_on_master() {
   "confirmed_at": "${now_ts}",
   "decision": "Manual operator command 'stay' executed",
   "active_node": "${MASTER_NODE}",
-  "destination_ip": "172.17.30.4",
+  "destination_ip": "172.17.24.153",
   "victim_node": "${VICTIM_NODE}",
   "victim_ip": "172.17.15.183",
   "containers_retained_on_master": true
 }
 EOF
 
-    log_migration "DECISION: Operator confirmed containers stay on ${MASTER_NODE} (172.17.30.4)."
+    log_migration "DECISION: Operator confirmed containers stay on ${MASTER_NODE} (172.17.24.153)."
 
     echo "[✓] Configuration updated: Containers will remain permanently on ${MASTER_NODE}."
     echo "[✓] State recorded in: ${STATE_FILE}"
@@ -160,7 +164,7 @@ rollback_to_victim() {
     echo "========================================================================"
     echo " [OPTION B] Executing Safe Application Rollback to Original Node"
     echo " Target Node (Return): ${VICTIM_NODE} (172.17.15.183)"
-    echo " Current Node        : ${MASTER_NODE} (172.17.30.4)"
+    echo " Current Node        : ${MASTER_NODE} (172.17.24.153)"
     echo "========================================================================"
 
     log_rollback "START: Initiating rollback of application workloads to ${VICTIM_NODE}."
@@ -282,7 +286,7 @@ execute_migration() {
     echo "========================================================================"
     echo " [Container Migration] Moving Workloads Away From Attacked Node"
     echo " Source (VICTIM)      : ${VICTIM_NODE} (172.17.15.183)"
-    echo " Destination (SAFE)   : ${MASTER_NODE} (172.17.30.4)"
+    echo " Destination (SAFE)   : ${MASTER_NODE} (172.17.24.153)"
     echo "========================================================================"
 
     local migration_id="MIG_$(date +%s)"
@@ -366,7 +370,7 @@ execute_migration() {
   "source_node": "${VICTIM_NODE}",
   "source_ip": "172.17.15.183",
   "destination_node": "${MASTER_NODE}",
-  "destination_ip": "172.17.30.4",
+  "destination_ip": "172.17.24.153",
   "affected_workloads": ["attack-target"],
   "transferred_checkpoints_path": "${TRANSFERRED_DIR}",
   "victim_cordoned": true,
@@ -379,7 +383,7 @@ EOF
     echo ""
     echo "========================================================================"
     echo " [✓] MIGRATION COMPLETED SUCCESSFULLY"
-    echo "     All workloads are now running on: ${MASTER_NODE} (172.17.30.4)"
+    echo "     All workloads are now running on: ${MASTER_NODE} (172.17.24.153)"
     echo "     Victim node ${VICTIM_NODE} is cordoned."
     echo "     State recorded in: ${STATE_FILE}"
     echo "========================================================================"

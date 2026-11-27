@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # scripts/migrate_pod.sh — Project B37
-# Called by ml/attack_detector.py (fallback) or Jenkins CI/CD pipeline when
-# an attack is confirmed via KMeans detection on the monitor node.
+# Called by ml/attack_detector.py when an attack is confirmed via KMeans
+# detection on the master node.
 #
-# 3-Node Cluster Role Mapping:
-#   VICTIM  : vgst-04         (172.17.15.183) — hping3 SYN flood target
-#   MONITOR : nmit-03-b650m-k (172.17.24.153) — KMeans detector runs here
-#   SAFE    : master          (172.17.30.4)   — migration destination
+# 2-Node Cluster Role Mapping:
+#   VICTIM  : vgst-04         (172.17.15.183) — hping3 SYN flood target, hosts web app
+#   SAFE    : nmit-03-b650m-k (172.17.24.153) — K8s control-plane + migration destination
 #
 # Usage:
 #   bash scripts/migrate_pod.sh <attacked-pod-name>
@@ -15,9 +14,9 @@
 # What it does:
 #   1. Saves the running task checkpoint from the attacked pod (kubectl cp)
 #   2. Cordons the victim node (stops new pods scheduling on it)
-#   3. Patches deployment nodeSelector → master (safe node)
+#   3. Patches deployment nodeSelector → nmit-03-b650m-k (safe node)
 #   4. Triggers rolling restart (old pod stays alive until new pod is Ready)
-#   5. Waits for new pod to be Running on master
+#   5. Waits for new pod to be Running on nmit-03-b650m-k
 #   6. Restores the task checkpoint into the new pod
 #   7. Prints migration summary
 # ==============================================================================
@@ -26,8 +25,8 @@ set -euo pipefail
 
 ATTACKED_POD="${1:-}"
 DEPLOYMENT="attack-target"
-FROM_NODE="vgst-04"       # Victim  node: 172.17.15.183
-TO_NODE="master"           # Safe    node: 172.17.30.4
+FROM_NODE="vgst-04"           # Victim  node: 172.17.15.183
+TO_NODE="nmit-03-b650m-k"     # Safe    node: 172.17.24.153 (K8s master + migration dest)
 KUBECTL="microk8s kubectl"
 CHECKPOINT_LOCAL="/tmp/pod-migration-checkpoint/task_progress.txt"
 CHECKPOINT_IN_POD="/app-storage/task_progress.txt"
@@ -38,8 +37,7 @@ echo ""
 echo "========================================================================"
 echo " [Migration] SYN Flood Attack detected — initiating pod migration"
 echo " Victim  (FROM) : $FROM_NODE (172.17.15.183)  ← hping3 target"
-echo " Safe    (TO)   : $TO_NODE   (172.17.30.4)    ← safe destination"
-echo " Monitor        : nmit-03-b650m-k (172.17.24.153) ← detector node"
+echo " Safe    (TO)   : $TO_NODE   (172.17.24.153)  ← safe destination (master)"
 echo " Deployment     : $DEPLOYMENT"
 echo "========================================================================"
 
@@ -114,12 +112,15 @@ echo ""
 echo "========================================================================"
 echo " [✓] MIGRATION COMPLETE"
 echo "     Pod    : $NEW_POD"
-echo "     On node: $NEW_NODE (safe node, 172.17.30.4)"
+echo "     On node: $NEW_NODE (safe node — nmit-03-b650m-k, 172.17.24.153)"
 echo ""
 echo " Run to verify:"
 echo "   microk8s kubectl get pods -l app=attack-target -o wide"
 echo ""
-echo " Uncordon $FROM_NODE when you're done:"
+echo " Test application:"
+echo "   curl http://172.17.24.153:30080/healthz"
+echo ""
+echo " Uncordon $FROM_NODE when done (rollback):"
 echo "   microk8s kubectl uncordon $FROM_NODE"
 echo "========================================================================"
 

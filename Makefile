@@ -4,10 +4,9 @@ PYTHON  ?= python3
 KUBECTL ?= microk8s kubectl
 
 # ==============================================================================
-# 3-Node Cluster Roles
-#   VICTIM  : vgst-04         (172.17.15.183) — attack-target pod runs here
-#   MONITOR : nmit-03-b650m-k (172.17.24.153) — attack detector + hping3
-#   SAFE    : master          (172.17.30.4)   — migration destination
+# 2-Node Cluster Roles (updated from 3-node)
+#   VICTIM  : vgst-04         (172.17.15.183) — attack-target pod runs here (initially)
+#   MASTER  : nmit-03-b650m-k (172.17.24.153) — K8s control-plane + AI detector + migration dest
 # ==============================================================================
 
 help:

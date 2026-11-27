@@ -16,8 +16,8 @@
 set -euo pipefail
 
 KUBECTL="microk8s kubectl"
-MASTER_NODE="${MASTER_NODE:-master}"
-MASTER_IP="${MASTER_IP:-172.17.30.4}"
+MASTER_NODE="${MASTER_NODE:-nmit-03-b650m-k}"
+MASTER_IP="${MASTER_IP:-172.17.24.153}"
 VICTIM_NODE="${VICTIM_NODE:-vgst-04}"
 VICTIM_IP="${VICTIM_IP:-172.17.15.183}"
 NAMESPACE="${NAMESPACE:-default}"
@@ -108,7 +108,7 @@ run_once() {
 
     echo -e "  Hostname           : ${BOLD}${MASTER_NODE}${RESET}"
     echo -e "  IP Address         : ${MASTER_IP}"
-    echo -e "  Role               : Kubernetes Master · Jenkins Host · Migration Destination"
+    echo -e "  Role               : Kubernetes Master · AI Detector · Attack Launcher · Migration Destination"
     echo -e "  Kubernetes Status  : ${STATUS_DISPLAY}"
     echo -e "  Kubelet Version    : ${KUBELET_VER}"
     echo -e "  Container Runtime  : ${CONTAINER_RT}"

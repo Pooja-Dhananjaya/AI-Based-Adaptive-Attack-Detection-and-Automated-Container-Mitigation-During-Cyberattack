@@ -22,13 +22,9 @@ DETECTION_LOG = os.path.join(BASE_DIR, "logs", "detection.log")
 
 def get_cluster_state():
     state = {
-        "nodes": {"master": 1, "vgst-04": 1, "nmit-03-b650m-k": 1},
+        "nodes": {"nmit-03-b650m-k": 1, "vgst-04": 1},
         "workloads": {
-            "web-app": {"node": "vgst-04", "healthy": 1},
-            "background-worker": {"node": "vgst-04", "healthy": 1},
-            "data-processor": {"node": "vgst-04", "healthy": 1},
-            "monitoring-app": {"node": "vgst-04", "healthy": 1},
-            "bucketlist-node-c": {"node": "vgst-04", "healthy": 1}
+            "attack-target": {"node": "vgst-04", "healthy": 1}
         },
         "attack_detected": 0,
         "attack_type": "TCP_SYN_FLOOD",
@@ -47,7 +43,7 @@ def get_cluster_state():
                     state["migration_status"] = 2
                     state["attack_detected"] = 2
                     for w in state["workloads"]:
-                        state["workloads"][w]["node"] = "master"
+                        state["workloads"][w]["node"] = "nmit-03-b650m-k"
                 elif status_str == "ROLLED_BACK_TO_VICTIM":
                     state["migration_status"] = 3
                     state["attack_detected"] = 0
@@ -109,14 +105,14 @@ class MetricsHandler(BaseHTTPRequestHandler):
                 f'b37_attack_detected{{attack_type="{data["attack_type"]}",victim="vgst-04"}} {data["attack_detected"]}',
                 "# HELP b37_migration_status Container migration state (0=Normal, 1=Migrating, 2=MigratedToMaster, 3=RolledBack)",
                 "# TYPE b37_migration_status gauge",
-                f'b37_migration_status{{source="vgst-04",destination="master"}} {data["migration_status"]}',
+                f'b37_migration_status{{source="vgst-04",destination="nmit-03-b650m-k"}} {data["migration_status"]}',
                 "# HELP b37_workload_node Current host node of each workload",
                 "# TYPE b37_workload_node gauge"
             ])
 
             for w, info in data["workloads"].items():
                 curr_node = info.get("node", "unknown")
-                for n in ("vgst-04", "master", "nmit-03-b650m-k"):
+                for n in ("vgst-04", "nmit-03-b650m-k"):
                     is_active = 1 if n == curr_node else 0
                     lines.append(f'b37_workload_node{{workload="{w}",node="{n}"}} {is_active}')
 
