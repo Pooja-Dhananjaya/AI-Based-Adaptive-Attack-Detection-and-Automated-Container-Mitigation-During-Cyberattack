@@ -52,6 +52,9 @@ def get_cluster_state():
         "app_state": "NORMAL",
         "active_node": "vgst-04",
         "active_ip": "172.17.15.183",
+        "jenkins_build_number": 0,
+        "jenkins_build_success": -1,
+        "jenkins_job": "container-migration",
     }
 
     # 1. Read migration state file
@@ -88,6 +91,14 @@ def get_cluster_state():
                 state["active_node"] = mig_data["active_node"]
             if mig_data.get("active_node_ip"):
                 state["active_ip"] = mig_data["active_node_ip"]
+            # Jenkins CI/CD metrics
+            state["jenkins_build_number"] = int(mig_data.get("jenkins_build_number", 0) or 0)
+            _jresult = str(mig_data.get("jenkins_build_result", "") or "")
+            state["jenkins_build_success"] = (
+                1 if _jresult == "SUCCESS" else
+                0 if _jresult in ("FAILURE", "ABORTED", "ERROR") else -1
+            )
+            state["jenkins_job"] = str(mig_data.get("jenkins_job", "container-migration") or "container-migration")
         except Exception:
             pass
 
@@ -190,6 +201,16 @@ class MetricsHandler(BaseHTTPRequestHandler):
             for st in sorted(known_states):
                 val = 1 if st == data["app_state"] else 0
                 lines.append(f'b37_app_state{{state="{st}"}} {val}')
+
+            jjob = data["jenkins_job"]
+            lines.extend([
+                "# HELP b37_jenkins_build_number Last Jenkins build number triggered for migration",
+                "# TYPE b37_jenkins_build_number gauge",
+                f'b37_jenkins_build_number{{job="{jjob}"}} {data["jenkins_build_number"]}',
+                "# HELP b37_jenkins_build_success Last Jenkins build result (1=SUCCESS, 0=FAILURE, -1=Unknown)",
+                "# TYPE b37_jenkins_build_success gauge",
+                f'b37_jenkins_build_success{{job="{jjob}"}} {data["jenkins_build_success"]}',
+            ])
 
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")

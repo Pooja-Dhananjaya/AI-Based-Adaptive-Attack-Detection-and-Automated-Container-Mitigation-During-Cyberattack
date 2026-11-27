@@ -154,6 +154,49 @@ def render_dashboard():
     mig_start = state.get("migration_start_time", state.get("rollback_timestamp", "—"))
     mig_end = state.get("migration_completion_time", state.get("rollback_timestamp", "—"))
 
+    # Jenkins CI/CD status fields
+    JENKINS_BASE = "http://172.17.24.153:32100"
+    jenkins_job_name = state.get("jenkins_job", "container-migration")
+    jenkins_build_num = state.get("jenkins_build_number", None)
+    jenkins_result_raw = state.get("jenkins_build_result", "")
+    jenkins_stage_raw = state.get("jenkins_stage", "")
+    attack_id_display = state.get("attack_id", state.get("checkpoint_id", "—"))
+
+    jenkins_url_display = f"{JENKINS_BASE}/job/{jenkins_job_name}/"
+    jenkins_job_display = jenkins_job_name or "container-migration"
+    jenkins_build_num_display = str(jenkins_build_num) if jenkins_build_num else "—"
+    jenkins_stage_display = jenkins_stage_raw or "—"
+
+    if jenkins_result_raw == "SUCCESS":
+        jenkins_result_display = "✓ SUCCESS"
+        jenkins_result_class = "yes"
+    elif jenkins_result_raw in ("FAILURE", "ABORTED", "ERROR"):
+        jenkins_result_display = f"✗ {jenkins_result_raw}"
+        jenkins_result_class = "no"
+    elif jenkins_result_raw == "TRIGGERED":
+        jenkins_result_display = "▶ RUNNING"
+        jenkins_result_class = "ok"
+    elif jenkins_stage_raw in ("TRIGGERED", "RUNNING"):
+        jenkins_result_display = "▶ IN PROGRESS"
+        jenkins_result_class = "ok"
+    else:
+        jenkins_result_display = "— (not triggered yet)"
+        jenkins_result_class = ""
+
+    if jenkins_build_num:
+        build_url = state.get("jenkins_url", f"{JENKINS_BASE}/job/{jenkins_job_name}/{jenkins_build_num}/")
+        jenkins_build_link = (
+            f'<p style="margin-top:10px">'
+            f'<a href="{build_url}" target="_blank" style="color:#58a6ff;font-weight:bold">'
+            f'🔗 Open Jenkins Build #{jenkins_build_num}</a></p>'
+        )
+    else:
+        jenkins_build_link = (
+            f'<p style="margin-top:10px">'
+            f'<a href="{JENKINS_BASE}" target="_blank" style="color:#58a6ff">'
+            f'🔗 Open Jenkins Dashboard</a></p>'
+        )
+
     def pod_rows(pod_list, node_label, node_ip, is_active):
         bold = "font-weight:bold;color:#28a745;" if is_active else ""
         if not pod_list:
@@ -244,10 +287,18 @@ def render_dashboard():
 
 <!-- JENKINS STATUS -->
 <div class="card">
-  <h2>⚙️ Jenkins Status</h2>
-  <p>⚠️ <strong>Jenkins is NOT integrated.</strong>
-     Migration is executed directly via <code>migrate_pod.sh</code>.</p>
-  <p><strong>Last migration log entry:</strong></p>
+  <h2>⚙️ Jenkins CI/CD Status</h2>
+  <table>
+    <tr><th>Field</th><th>Value</th></tr>
+    <tr><td>Jenkins URL</td><td><a href="{jenkins_url_display}" target="_blank" style="color:#58a6ff">{jenkins_url_display}</a></td></tr>
+    <tr><td>Job Name</td><td>{jenkins_job_display}</td></tr>
+    <tr><td>Build Number</td><td>{jenkins_build_num_display}</td></tr>
+    <tr><td>Build Result</td><td class="{jenkins_result_class}">{jenkins_result_display}</td></tr>
+    <tr><td>Pipeline Stage</td><td>{jenkins_stage_display}</td></tr>
+    <tr><td>Attack ID</td><td>{attack_id_display}</td></tr>
+  </table>
+  {jenkins_build_link}
+  <p style="margin-top:10px"><strong>Last migration log entry:</strong></p>
   <div class="log">{last_migration or "(no migration log entries yet)"}</div>
 </div>
 

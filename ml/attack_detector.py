@@ -91,7 +91,7 @@ MONITOR_IP    = os.getenv("MONITOR_IP", "172.17.24.153")
 JENKINS_URL      = os.getenv("JENKINS_URL", f"http://{SAFE_IP}:32100")
 JENKINS_USER     = os.getenv("JENKINS_USER", "admin")
 JENKINS_PASSWORD = os.getenv("JENKINS_PASSWORD", "admin123")
-JENKINS_JOB      = os.getenv("JENKINS_JOB", "container-migration")
+JENKINS_JOB      = os.getenv("JENKINS_JOB", "b37-migration-pipeline")
 
 # ── Detection & Cooldown Tuning ───────────────────────────────────────────────
 POLL_INTERVAL    = int(os.getenv("POLL_INTERVAL", "4"))
@@ -519,32 +519,193 @@ def preserve_attack_evidence(attack_id: str, pod_name: str, metrics: list):
 #  MIGRATION TRIGGER & DESTINATION VERIFICATION
 # ═══════════════════════════════════════════════════════════════════════════════
 
+def _get_jenkins_crumb() -> tuple[str, str]:
+    """Fetch Jenkins CSRF crumb for API calls. Returns (crumb_field, crumb_value)."""
+    url = f"{JENKINS_URL}/crumbIssuer/api/json"
+    req = urllib.request.Request(url)
+    # Basic auth
+    import base64
+    credentials = base64.b64encode(f"{JENKINS_USER}:{JENKINS_PASSWORD}".encode()).decode()
+    req.add_header("Authorization", f"Basic {credentials}")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read())
+            return data.get("crumbRequestField", "Jenkins-Crumb"), data.get("crumb", "")
+    except Exception:
+        return "Jenkins-Crumb", ""
+
+
+def _jenkins_api(path: str, method: str = "GET", params: dict = None) -> dict:
+    """Make a Jenkins API call with Basic Auth and CSRF crumb."""
+    import base64, urllib.parse
+    base = JENKINS_URL.rstrip("/")
+    url = f"{base}{path}"
+    if params and method == "GET":
+        url += "?" + urllib.parse.urlencode(params)
+
+    req = urllib.request.Request(url)
+    credentials = base64.b64encode(f"{JENKINS_USER}:{JENKINS_PASSWORD}".encode()).decode()
+    req.add_header("Authorization", f"Basic {credentials}")
+    req.add_header("Accept", "application/json")
+
+    if method == "POST":
+        crumb_field, crumb_val = _get_jenkins_crumb()
+        req.add_header(crumb_field, crumb_val)
+        body = urllib.parse.urlencode(params or {}).encode() if params else b""
+        req.data = body
+        req.add_header("Content-Type", "application/x-www-form-urlencoded")
+        req.method = "POST"
+
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read()
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        return {"error": str(e), "code": e.code}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+def trigger_migration_via_jenkins(pod_name: str, attack_id: str) -> tuple[bool, int]:
+    """
+    Trigger the Jenkins container-migration pipeline via REST API.
+    Returns (success, build_number).
+    """
+    import base64, urllib.parse, time
+
+    log_event(f"[*] Triggering Jenkins pipeline '{JENKINS_JOB}' for pod={pod_name}...")
+
+    # Verify Jenkins is reachable
+    try:
+        req = urllib.request.Request(f"{JENKINS_URL}/api/json")
+        credentials = base64.b64encode(f"{JENKINS_USER}:{JENKINS_PASSWORD}".encode()).decode()
+        req.add_header("Authorization", f"Basic {credentials}")
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            resp.read()
+    except Exception as e:
+        log_event(f"[!] Jenkins unreachable ({e}) — falling back to migrate_pod.sh")
+        return False, -1
+
+    # Get current build number to track the new one
+    info = _jenkins_api(f"/job/{JENKINS_JOB}/api/json")
+    next_build = info.get("nextBuildNumber", -1)
+
+    # Build parameters
+    checkpoint_id = f"{attack_id}_{int(time.time())}"
+    build_params = {
+        "POD_NAME": pod_name,
+        "DEPLOYMENT_NAME": "attack-target",
+        "VICTIM_NODE": VICTIM_NODE,
+        "SAFE_NODE": SAFE_NODE,
+        "ATTACK_ID": attack_id,
+        "CHECKPOINT_ID": checkpoint_id,
+        "NAMESPACE": "default",
+        "DRY_RUN": "false",
+    }
+
+    # Trigger build with parameters
+    crumb_field, crumb_val = _get_jenkins_crumb()
+    import base64 as _b64
+    creds = _b64.b64encode(f"{JENKINS_USER}:{JENKINS_PASSWORD}".encode()).decode()
+    params_str = urllib.parse.urlencode(build_params)
+    url = f"{JENKINS_URL}/job/{JENKINS_JOB}/buildWithParameters?{params_str}"
+    req = urllib.request.Request(url, data=b"", method="POST")
+    req.add_header("Authorization", f"Basic {creds}")
+    req.add_header(crumb_field, crumb_val)
+
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp.read()
+            log_event(f"[✓] Jenkins build triggered (expected build #{next_build})")
+    except urllib.error.HTTPError as e:
+        if e.code in (200, 201):
+            log_event(f"[✓] Jenkins build triggered (HTTP {e.code})")
+        else:
+            log_event(f"[!] Jenkins trigger returned HTTP {e.code} — falling back to migrate_pod.sh")
+            return False, -1
+    except Exception as e:
+        log_event(f"[!] Jenkins trigger failed ({e}) — falling back to migrate_pod.sh")
+        return False, -1
+
+    # Write Jenkins build info to state file
+    write_state({
+        "jenkins_build_number": next_build,
+        "jenkins_job": JENKINS_JOB,
+        "jenkins_url": f"{JENKINS_URL}/job/{JENKINS_JOB}/{next_build}/",
+        "checkpoint_id": checkpoint_id,
+        "attack_id": attack_id,
+        "jenkins_stage": "TRIGGERED",
+    })
+
+    log_event(f"[*] Jenkins build #{next_build} started — polling for completion...")
+
+    # Poll build status (max 10 minutes)
+    deadline = time.time() + 600
+    while time.time() < deadline:
+        time.sleep(10)
+        build_info = _jenkins_api(f"/job/{JENKINS_JOB}/{next_build}/api/json")
+        if "error" in build_info:
+            # Build may not exist yet
+            time.sleep(5)
+            continue
+
+        result = build_info.get("result")
+        building = build_info.get("building", True)
+        stage = build_info.get("displayName", f"#{next_build}")
+
+        if not building:
+            write_state({"jenkins_build_result": result, "jenkins_stage": "COMPLETE"})
+            if result == "SUCCESS":
+                log_event(f"[✓] Jenkins build #{next_build} SUCCEEDED")
+                return True, next_build
+            else:
+                log_event(f"[!] Jenkins build #{next_build} result: {result}")
+                return False, next_build
+        else:
+            log_event(f"[*] Jenkins build #{next_build} in progress... ({stage})", to_console=False)
+
+    log_event(f"[!] Jenkins build #{next_build} timed out after 10 minutes")
+    return False, next_build
+
+
 def trigger_migration(pod_name: str, dry_run: bool = False) -> bool:
     """
-    Call migrate_pod.sh to move the application to SAFE_NODE.
+    Trigger container migration. Attempts Jenkins pipeline first;
+    falls back to direct migrate_pod.sh if Jenkins is unavailable.
     Returns True if migration completed and pod is verified on SAFE_NODE.
     """
     if dry_run:
-        log_event(f"[DRY-RUN] Migration would call: bash scripts/migrate_pod.sh {pod_name}")
+        log_event(f"[DRY-RUN] Migration would trigger Jenkins job '{JENKINS_JOB}' with pod={pod_name}")
         return False
 
-    log_event(f"[*] Triggering migration via migrate_pod.sh ...")
+    attack_id = str(int(time.time()))
+    log_event(f"[*] Migration triggered — attack_id={attack_id}")
     set_app_state("MIGRATING", {
         "migration_trigger_time": datetime.datetime.now().isoformat(),
         "migrating_pod": pod_name,
         "from_node": VICTIM_NODE,
         "to_node": SAFE_NODE,
+        "attack_id": attack_id,
     })
+
+    # --- Try Jenkins first ---
+    jenkins_ok, build_num = trigger_migration_via_jenkins(pod_name, attack_id)
+
+    if jenkins_ok:
+        log_event(f"[✓] Jenkins pipeline #{build_num} completed successfully")
+        return verify_destination_pod()
+
+    # --- Fallback: direct migrate_pod.sh ---
+    log_event(f"[*] Jenkins unavailable or failed — falling back to direct migrate_pod.sh")
+    write_state({"jenkins_build_number": build_num, "jenkins_stage": "FALLBACK_DIRECT"})
 
     res = subprocess.run(
         ["bash", os.path.join(BASE_DIR, "scripts", "migrate_pod.sh"), pod_name],
         check=False
     )
-
     if res.returncode != 0:
         log_event(f"[!] Migration script exited {res.returncode}. Checking pod status anyway...")
 
-    # Verify destination regardless of exit code
     return verify_destination_pod()
 
 
