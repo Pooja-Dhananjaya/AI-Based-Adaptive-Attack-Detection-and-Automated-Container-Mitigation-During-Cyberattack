@@ -1,0 +1,23 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Logs
+*.log
+logs/
+
+# Runtime migration state
+migration_data/migration_history/history.log
+migration_data/migration_history/migration_state.json
+
+# Environment variables
+.env
+
+# IDE
+.vscode/
+.idea/

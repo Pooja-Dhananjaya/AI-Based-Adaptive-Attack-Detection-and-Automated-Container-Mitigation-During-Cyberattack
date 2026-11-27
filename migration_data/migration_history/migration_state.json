@@ -1,12 +1,6 @@
 {
-  "status": "MIGRATION_IN_PROGRESS",
-  "note": "nodeSelector=master set on all 4 deployments. Pods on master are ImagePullBackOff pending registry fix on master node.",
-  "confirmed_at": "2026-11-26 10:52:00",
-  "active_node": "master (pending image pull fix)",
-  "destination_ip": "172.17.30.4",
-  "victim_node": "vgst-04",
-  "victim_ip": "172.17.15.183",
-  "containers_targeted": ["web-app", "background-worker", "data-processor", "monitoring-app"],
-  "action_required": "Run scripts/fix_master_registry.sh on master node (172.17.30.4) then rollout restart deployments",
-  "decision": "Jenkins automated migration + manual fix required for master containerd registry config"
+  "status": "RESET",
+  "active_node": "vgst-04",
+  "reset_timestamp": "2026-11-27 09:35:33",
+  "note": "Environment reset for fresh evaluation run"
 }
