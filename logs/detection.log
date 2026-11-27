@@ -95,3 +95,112 @@
 [2026-11-27 12:53:32] [*] Collecting 12 baseline samples (48s normal traffic)...
 [2026-11-27 12:53:49] 
 [*] K-Means detector stopped by user.
+[2026-11-27 13:42:12] [✓] Offline reference model loaded from /home/team36/MTG/ml/data/outputs/kmeans_model.joblib
+[2026-11-27 13:42:12] [*] Prometheus endpoint: http://10.1.160.118:9090
+[2026-11-27 13:42:12] [*] Active target pod: attack-target-86f5db6764-8hp8m on node: vgst-04 (172.17.15.183)
+[2026-11-27 13:42:12] [STATE] → NORMAL
+[2026-11-27 13:42:12] [*] Collecting 12 baseline samples (48s normal traffic)...
+[2026-11-27 13:42:36] 
+[*] K-Means detector stopped by user.
+[2026-11-27 13:42:44] [✓] Offline reference model loaded from /home/team36/MTG/ml/data/outputs/kmeans_model.joblib
+[2026-11-27 13:42:44] [*] Prometheus endpoint: http://10.1.160.118:9090
+[2026-11-27 13:42:45] [*] Active target pod: attack-target-86f5db6764-8hp8m on node: vgst-04 (172.17.15.183)
+[2026-11-27 13:42:45] [STATE] → NORMAL
+[2026-11-27 13:42:45] [*] Collecting 12 baseline samples (48s normal traffic)...
+[2026-11-27 13:43:33] [*] Session K-Means model fitted on 12 baseline samples.
+[2026-11-27 13:43:33]     Attack cluster index: C1
+[2026-11-27 13:43:33]     Baseline Mean: Net=0.15 KB/s, Pkts=1.7/s, CPU=0.00000
+[2026-11-27 13:43:33] [*] Warm-start reference — Offline model: attack_cluster=0, silhouette=0.9856, features=['Info_3', 'Info_5']
+[2026-11-27 13:43:33]     Offline centroids (PCAP feature space): C0=['64830.15', '0.00'], C1=['475.48', '63737.65']
+[2026-11-27 13:43:33] [✓] Cluster consistency validated: live attack cluster (C1) correctly identified as the high-traffic cluster.
+[2026-11-27 13:44:20] 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[!!!] ATTACK CONFIRMED BY K-MEANS — TCP SYN FLOOD DETECTED!
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+[2026-11-27 13:44:20] Target Pod  : attack-target-86f5db6764-8hp8m on vgst-04 (172.17.15.183)
+[2026-11-27 13:44:20] Attack ID   : ATTACK_1795767260
+[2026-11-27 13:44:20] Metrics     : Net=1095.5 KB/s, Packets=7295/s, Z-Score=169920.24σ
+[2026-11-27 13:44:20] [STATE] → ATTACK_DETECTED
+[2026-11-27 13:44:20] [✓] Attack evidence saved to /home/team36/MTG/attack_data/migration_logs/ATTACK_1795767260_20261127_134420.json
+[2026-11-27 13:44:21] [*] Triggering migration via migrate_pod.sh ...
+[2026-11-27 13:44:21] [STATE] → MIGRATING
+[2026-11-27 13:44:44] [STATE] → VERIFYING_DESTINATION
+[2026-11-27 13:44:44] [*] Verifying destination pod on nmit-03-b650m-k (timeout: 120s)...
+[2026-11-27 13:44:44] [✓] Destination verified: pod=attack-target-9fdd7d5b5-4xscr on nmit-03-b650m-k | HTTP 200 in 1ms
+[2026-11-27 13:44:44] [STATE] → MIGRATED
+[2026-11-27 13:44:44] [✓] Migration verified — pod is healthy on nmit-03-b650m-k.
+[2026-11-27 13:44:44] [STATE] → SAFE_NODE_MONITORING
+[2026-11-27 13:44:44] 
+[*] Entering SAFE NODE MONITORING mode — target: nmit-03-b650m-k (172.17.24.153)
+[2026-11-27 13:44:45] 
+[*] Pod detected back on vgst-04 — rollback occurred.
+[2026-11-27 13:44:45] [STATE] → VERIFYING_ROLLBACK
+[2026-11-27 13:44:45] [*] Verifying rollback — waiting for pod to be Ready on victim node...
+[2026-11-27 13:44:52] [✓] Rollback verified: pod=attack-target-86f5db6764-8hp8m on vgst-04 | HTTP 200
+[2026-11-27 13:44:52] [STATE] → NORMAL
+[2026-11-27 13:44:52] [*] Resuming K-Means detection after rollback...
+[2026-11-27 13:44:52] [*] Active target pod: attack-target-86f5db6764-8hp8m on node: vgst-04 (172.17.15.183)
+[2026-11-27 13:44:52] [STATE] → NORMAL
+[2026-11-27 13:44:52] [*] Collecting 12 baseline samples (48s normal traffic)...
+[2026-11-27 13:45:40] [*] Session K-Means model fitted on 12 baseline samples.
+[2026-11-27 13:45:40]     Attack cluster index: C1
+[2026-11-27 13:45:40]     Baseline Mean: Net=6910.35 KB/s, Pkts=42472.4/s, CPU=0.00000
+[2026-11-27 13:45:40] [*] Warm-start reference — Offline model: attack_cluster=0, silhouette=0.9856, features=['Info_3', 'Info_5']
+[2026-11-27 13:45:40]     Offline centroids (PCAP feature space): C0=['64830.15', '0.00'], C1=['475.48', '63737.65']
+[2026-11-27 13:45:40] [✓] Cluster consistency validated: live attack cluster (C1) correctly identified as the high-traffic cluster.
+[2026-11-27 13:45:41] [STATE] → MIGRATED
+[2026-11-27 13:45:41] 
+[✓] Pod 'attack-target-9fdd7d5b5-4xscr' confirmed on nmit-03-b650m-k. Switching monitoring target to nmit-03-b650m-k (172.17.24.153).
+[2026-11-27 13:45:41] [STATE] → SAFE_NODE_MONITORING
+[2026-11-27 13:45:41] 
+[*] Entering SAFE NODE MONITORING mode — target: nmit-03-b650m-k (172.17.24.153)
+[2026-11-27 13:45:41] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:45:46] [metrics] safe-node | CPU: 0.00001 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:45:51] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:45:57] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:46:02] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:46:07] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:46:13] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:46:18] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:46:23] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:46:28] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:46:34] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:46:39] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:46:44] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:46:49] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:46:55] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:47:00] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:47:05] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:47:10] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:47:16] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:47:21] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:47:26] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:47:32] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:47:37] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:47:42] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:47:47] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:47:53] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:47:58] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:48:03] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:48:08] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:48:14] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:48:19] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:48:24] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:48:29] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:48:35] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:48:40] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:48:45] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:48:50] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:48:56] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:49:01] [metrics] safe-node | CPU: 0.00000 | MEM: 13.8 MB | HTTP: 200
+[2026-11-27 13:49:06] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:49:12] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:49:17] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:49:22] [metrics] safe-node | CPU: 0.00000 | MEM: 13.5 MB | HTTP: 200
+[2026-11-27 13:49:27] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:49:33] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:49:38] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:49:43] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:49:48] [metrics] safe-node | CPU: 0.00000 | MEM: 13.3 MB | HTTP: 200
+[2026-11-27 13:49:52] 
+[*] K-Means detector stopped by user.
