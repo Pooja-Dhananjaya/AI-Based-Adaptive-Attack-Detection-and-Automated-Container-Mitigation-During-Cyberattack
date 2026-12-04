@@ -1,0 +1,103 @@
+{
+  "audit_date": "2026-11-28",
+  "auditor": "Project B37 ML Audit Script",
+  "existing_model_path": "ml/data/outputs/kmeans_model.joblib",
+  "dataset_audited": "ml/data/trimed_set_ground_truth.csv",
+  "reproduced_metrics": {
+    "accuracy": 1.0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "silhouette_score": 0.7855407459672891,
+    "confusion_matrix": [
+      [
+        1000,
+        0
+      ],
+      [
+        0,
+        1000
+      ]
+    ]
+  },
+  "robustness_tests": {
+    "noise_small_accuracy": 1.0,
+    "noise_small_f1": 1.0,
+    "noise_large_accuracy": 0.9935,
+    "noise_large_f1": 0.9934574735782586
+  },
+  "findings": [
+    {
+      "name": "Near-Duplicate Records in Ground Truth",
+      "severity": "MEDIUM",
+      "evidence": "7 near-duplicate rows when ignoring No./Time columns (7 of 2000)",
+      "root_cause": "Rows share identical Info string, Source, Destination, Length \u2014 only No. and Time differ",
+      "impact": "Marginally inflates sample count; not a primary concern",
+      "recommended_fix": "Deduplicate on Info+Source+Destination+Length before training"
+    },
+    {
+      "name": "ZERO Feature Variance in Attack Class \u2014 Root Cause of Trivial 100% Accuracy",
+      "severity": "CRITICAL",
+      "evidence": "ALL 1000 attack samples: Info_3=10 (std=0.0000), Info_5=120 (std=0.0000). Unique values \u2014 Info_3: 1, Info_5: 1. Normal Info_3 std=17056.1, Info_5 std=456.1",
+      "root_cause": "Attack dataset was generated from a single hping3 run with fixed -w 10 -d 120 flags, producing perfectly uniform SYN packets. Any classifier (including random threshold) trivially separates them.",
+      "impact": "Model memorises ONE specific signature (Win=10, Len=120). ANY real SYN flood with Win>10 or Len!=120 would be misclassified as normal.",
+      "recommended_fix": "Collect/synthesise attacks with varied window sizes (1\u20138192), varied payload sizes, multiple attack rates, and blend some attack traffic near the normal boundary."
+    },
+    {
+      "name": "Extremely Low Normal Traffic Diversity",
+      "severity": "HIGH",
+      "evidence": "Only 20 unique (Info_3, Info_5) feature pairs in 1000 normal samples. Info_3 has 4 discrete values: [29200, 32768, 64240, 65535]. Info_5 has 5 discrete values: [120, 350, 580, 890, 1420]",
+      "root_cause": "Normal traffic was generated from a fixed template with only 4\u00d75=20 possible feature combinations, then 1000 rows sampled from these combinations.",
+      "impact": "Model has never seen legitimate traffic with unusual window sizes (8192, 1460, etc.) or small normal packets (PING/ACK), leading to potential false positives in production.",
+      "recommended_fix": "Collect or synthesise normal traffic with realistic diversity: variable window sizes 8192\u201365535, payloads 20\u20131460, bursty and idle periods."
+    },
+    {
+      "name": "Astronomical Centroid Distance Makes Task Trivially Easy",
+      "severity": "INFORMATIONAL",
+      "evidence": "Attack centroid: Info_3=10.0, Info_5=120.0. Normal centroid: Info_3=47571.4, Info_5=660.6. Euclidean distance: 47564.5. Within-class std for attack: (0.00, 0.00)",
+      "root_cause": "Zero attack variance + large centroid separation makes any distance-based classifier achieve 100%",
+      "impact": "Even a simple rule IF Win==10 AND Len==120 THEN ATTACK achieves 100%. K-Means adds no genuine ML capability to this dataset.",
+      "recommended_fix": "Introduce diverse attack features so K-Means must learn a hyperplane, not a point."
+    },
+    {
+      "name": "No Train/Test Split \u2014 Evaluation on Full Training Data",
+      "severity": "CRITICAL",
+      "evidence": "pipeline.py and train_kmeans.py load the full CSV, fit KMeans on ALL rows, then compute silhouette_score on the SAME rows. No held-out test set, no validation set, no cross-validation.",
+      "root_cause": "Evaluation is performed on training data, making the reported metrics training metrics, not generalisation metrics.",
+      "impact": "Reported Silhouette Score (0.9999) reflects perfect in-sample separation, not generalisation ability. A model that memorises training data scores identically.",
+      "recommended_fix": "Implement stratified session-based train/val/test splits. Use 5-fold cross-validation. Evaluate on held-out sessions only."
+    },
+    {
+      "name": "Fundamental Feature Space Mismatch Between Training and Live Detection",
+      "severity": "CRITICAL",
+      "evidence": "train_kmeans.py uses PCAP features: Info_3 (TCP Window Size), Info_5 (Payload Len). attack_detector.py uses Prometheus telemetry: net_bytes_rate, net_packets_sec, cpu_rate. These are DIFFERENT feature spaces and the saved model CANNOT be directly applied to live data (explicitly noted in attack_detector.py lines 36-50 with comment 'FEATURE MISMATCH'). Live detector re-trains a fresh K-Means on each session's baseline samples.",
+      "root_cause": "The offline PCAP-trained model serves only as a 'warm-start reference' for centroid validation; it is never actually used for live inference. The live model is session-local and not persisted.",
+      "impact": "Live detection quality depends entirely on the 12-sample (48-second) baseline window. If baseline is collected during partial attack traffic, the model will fail. No persistent, well-validated model is used for live detection.",
+      "recommended_fix": "Define a unified feature set compatible with both PCAP training and Prometheus inference, OR train dedicated Prometheus-space models from labelled Prometheus telemetry. The 4-feature enriched set (Info_3, Info_5, win_to_len_ratio, is_min_window) partially bridges this gap."
+    },
+    {
+      "name": "Imputer Fitted on Full Dataset (Minor Leakage)",
+      "severity": "MEDIUM",
+      "evidence": "train_kmeans.py: imputer = SimpleImputer(strategy='mean'); data_imputed = imputer.fit_transform(data[numeric_cols]). fit_transform on full dataset includes test-time rows in mean computation.",
+      "root_cause": "If a train/test split were applied after imputation, test set means would leak into the training imputer. Currently no split exists, making this a latent issue.",
+      "impact": "Minor in current setup (no split), but becomes significant when split is introduced.",
+      "recommended_fix": "Fit imputer ONLY on training rows: imputer.fit(X_train); then imputer.transform(X_val) and imputer.transform(X_test)."
+    },
+    {
+      "name": "100% Accuracy Reproduced \u2014 Confirmed Trivially Achieved",
+      "severity": "INFORMATIONAL",
+      "evidence": "Exact reproduction: Accuracy=1.0000, F1=1.0000, Silhouette=0.7855. Confusion matrix: TN=1000, FP=0, FN=0, TP=1000. Result is 100% because attack cluster is a single point in feature space.",
+      "root_cause": "Zero attack feature variance means K-Means finds the attack centroid at exactly (10, 120) with zero within-cluster sum of squares. Perfect separation is mathematically guaranteed.",
+      "impact": "Reported accuracy is NOT a measure of generalisation. The same 100% would be achieved by: IF Info_3==10 THEN ATTACK.",
+      "recommended_fix": "Validate on diverse attack traffic with varying Win/Len values to measure true generalisation."
+    },
+    {
+      "name": "Model Fails on Realistic Attack Diversity",
+      "severity": "CRITICAL",
+      "evidence": "With \u00b150 Win noise: Accuracy=1.0000, F1=1.0000. With \u00b1500 Win noise: Accuracy=0.9935, F1=0.9935. Accuracy degrades severely as soon as attack packets deviate from Win=10, Len=120.",
+      "root_cause": "K-Means centroid for attacks is at (10, 120) with zero learned margin. Noisy attack points fall in the 'normal' cluster region.",
+      "impact": "Any real-world SYN flood using different hping3 flags, different tools, or dynamic window randomisation would be MISSED by the production model.",
+      "recommended_fix": "Retrain on diverse attack dataset with varied Win/Len values and add win_to_len_ratio, is_min_window features to improve generalisation beyond a single signature."
+    }
+  ]
+}

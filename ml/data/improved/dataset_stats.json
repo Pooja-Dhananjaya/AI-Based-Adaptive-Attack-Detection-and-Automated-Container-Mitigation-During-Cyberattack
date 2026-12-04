@@ -1,0 +1,192 @@
+{
+  "generated_at": "2026-11-28T07:26:20.503747Z",
+  "generator": "generate_dataset.py",
+  "purpose": "Synthetic diversity dataset for Project B37 K-Means attack detection. Replaces original dataset where all 1000 attack samples had identical features (Info_3=10, Info_5=120), causing zero variance and trivial 100% accuracy. This dataset forces the model to learn GENERAL attack characteristics rather than memorising a single signature.",
+  "is_synthetic": true,
+  "notice": "SYNTHETIC DATA \u2014 Generated for training diversity. Explicitly labeled.",
+  "feature_descriptions": {
+    "Info_3": "TCP Window Size (bytes)",
+    "Info_5": "TCP Payload / Packet Length (bytes)",
+    "pkt_len": "Ethernet frame wire length (bytes)",
+    "win_to_len_ratio": "Info_3 / max(Info_5, 1) \u2014 key discriminator between attack/normal",
+    "is_min_window": "1 if Info_3 < 100 (typical of SYN flood), else 0",
+    "net_bytes_rate": "Network throughput in bytes/sec (Prometheus-compatible)",
+    "net_packets_rate": "Packet rate packets/sec (Prometheus-compatible)",
+    "cpu_rate": "CPU utilisation rate (Prometheus-compatible)"
+  },
+  "splits": [
+    {
+      "split": "training",
+      "total_rows": 9600,
+      "label_counts": {
+        "Normal": 6000,
+        "Attack": 3600
+      },
+      "sessions": {
+        "Attack_A": 1000,
+        "Attack_B": 1000,
+        "Attack_C": 800,
+        "Attack_D": 800,
+        "Normal_A": 1500,
+        "Normal_B": 1800,
+        "Normal_C": 1200,
+        "Normal_D": 1500
+      },
+      "Info_3_stats": {
+        "Attack": {
+          "mean": 496.49,
+          "std": 1085.18
+        },
+        "Normal": {
+          "mean": 45858.43,
+          "std": 12518.09
+        }
+      },
+      "Info_5_stats": {
+        "Attack": {
+          "mean": 125.89,
+          "std": 21.69
+        },
+        "Normal": {
+          "mean": 677.73,
+          "std": 428.29
+        }
+      }
+    },
+    {
+      "split": "validation",
+      "total_rows": 1500,
+      "label_counts": {
+        "Normal": 800,
+        "Attack": 700
+      },
+      "sessions": {
+        "Attack_E": 700,
+        "Normal_E": 800
+      },
+      "Info_3_stats": {
+        "Attack": {
+          "mean": 2473.42,
+          "std": 741.68
+        },
+        "Normal": {
+          "mean": 42125.71,
+          "std": 8274.9
+        }
+      },
+      "Info_5_stats": {
+        "Attack": {
+          "mean": 19.87,
+          "std": 10.98
+        },
+        "Normal": {
+          "mean": 51.08,
+          "std": 18.74
+        }
+      }
+    },
+    {
+      "split": "test",
+      "total_rows": 1500,
+      "label_counts": {
+        "Normal": 800,
+        "Attack": 700
+      },
+      "sessions": {
+        "Attack_F": 700,
+        "Normal_E_variant": 800
+      },
+      "Info_3_stats": {
+        "Attack": {
+          "mean": 23.18,
+          "std": 15.96
+        },
+        "Normal": {
+          "mean": 39522.89,
+          "std": 8984.79
+        }
+      },
+      "Info_5_stats": {
+        "Attack": {
+          "mean": 119.84,
+          "std": 7.76
+        },
+        "Normal": {
+          "mean": 55.46,
+          "std": 22.57
+        }
+      }
+    },
+    {
+      "split": "full",
+      "total_rows": 12600,
+      "label_counts": {
+        "Normal": 7600,
+        "Attack": 5000
+      },
+      "sessions": {
+        "Attack_A": 1000,
+        "Attack_B": 1000,
+        "Attack_C": 800,
+        "Attack_D": 800,
+        "Attack_E": 700,
+        "Attack_F": 700,
+        "Normal_A": 1500,
+        "Normal_B": 1800,
+        "Normal_C": 1200,
+        "Normal_D": 1500,
+        "Normal_E": 800,
+        "Normal_E_variant": 800
+      },
+      "Info_3_stats": {
+        "Attack": {
+          "mean": 707.0,
+          "std": 1207.93
+        },
+        "Normal": {
+          "mean": 44798.61,
+          "std": 11998.55
+        }
+      },
+      "Info_5_stats": {
+        "Attack": {
+          "mean": 110.2,
+          "std": 41.19
+        },
+        "Normal": {
+          "mean": 546.27,
+          "std": 457.95
+        }
+      }
+    }
+  ],
+  "split_methodology": {
+    "training": "Sessions Normal_A,B,C,D + Attack_A,B,C,D \u2014 diverse patterns",
+    "validation": "Sessions Normal_E + Attack_E (stealth) \u2014 unseen session types",
+    "test": "Sessions Normal_E_variant + Attack_F \u2014 fully held-out",
+    "guarantee": "No packet from the same session appears in more than one split"
+  },
+  "normal_session_designs": {
+    "Normal_A": "Idle/Low traffic \u2014 large windows, small payloads",
+    "Normal_B": "Normal HTTP \u2014 large windows, medium-to-large payloads",
+    "Normal_C": "Burst HTTP \u2014 very large windows, large payloads, high throughput",
+    "Normal_D": "Variable load \u2014 wide window/payload variance, mixed burst",
+    "Normal_E": "Background noise (ACKs, keepalives, PINGs) \u2014 validation only",
+    "Normal_E_variant": "Background noise fresh run \u2014 test only (held-out)"
+  },
+  "attack_session_designs": {
+    "Attack_A": "Low-rate SYN flood \u2014 small windows (10-64), standard SYN length",
+    "Attack_B": "High-rate SYN flood \u2014 minimal windows, very high packet rate",
+    "Attack_C": "Large-window SYN flood \u2014 moderate windows (512-8192), realistic modern flood",
+    "Attack_D": "Variable payload SYN flood \u2014 SYN probes, diverse lengths (60-200)",
+    "Attack_E": "Stealth SYN flood \u2014 moderate windows (1024-4096), bare SYN (Len\u22480-40) \u2014 validation",
+    "Attack_F": "Mixed rate flood \u2014 alternating burst pattern \u2014 test only (held-out)"
+  },
+  "edge_cases": [
+    "Normal E/E-variant: very small packets (Len=20-100) \u2014 legitimate PING/ACK",
+    "Attack C: elevated window sizes (512-8192) \u2014 realistic modern SYN floods",
+    "Attack D: variable payload (60-200) \u2014 scanning/probe floods",
+    "Attack E: stealth mode with moderate window + near-zero payload",
+    "Normal D: burst pattern mixed with idle \u2014 challenges packet-rate-only detectors"
+  ]
+}

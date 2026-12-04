@@ -1,0 +1,26 @@
+{
+  "features": [
+    "Info_3",
+    "Info_5"
+  ],
+  "n_clusters": 2,
+  "silhouette_score": 0.9855593806207558,
+  "cluster_distribution": {
+    "1": 106,
+    "0": 65
+  },
+  "attack_cluster_index": 0,
+  "normal_cluster_index": 1,
+  "centroids": [
+    [
+      64830.153846153895,
+      2.9103830456733704e-11
+    ],
+    [
+      475.4770012281333,
+      63737.6488221503
+    ]
+  ],
+  "model_file": "ml/data/outputs/kmeans_model.joblib",
+  "imputer_file": "ml/data/outputs/imputer.joblib"
+}
